@@ -4,8 +4,13 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
-import org.brahypno.dreamtinker.utils.TargetTracker;
-import org.brahypno.dreamtinker.utils.ProjectileTargetTracing;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.brahypno.changelib.projectile.GuidanceProfile;
+import org.brahypno.changelib.projectile.ProjectileGuidance;
 import slimeknights.mantle.data.loadable.primitive.BooleanLoadable;
 import slimeknights.mantle.data.loadable.primitive.FloatLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
@@ -26,7 +31,7 @@ import javax.annotation.Nullable;
 import java.util.List;
 
 /**
- * Enables the existing projectile tracking using serializable living entity predicates.
+ * Enables flight guidance using serializable living entity predicates.
  */
 public record ProjectileTrackingModule(
         IJsonPredicate<LivingEntity> target,
@@ -48,15 +53,61 @@ public record ProjectileTrackingModule(
     public void onProjectileLaunch(
             IToolStackView tool, ModifierEntry modifier, LivingEntity shooter, Projectile projectile,
             @Nullable AbstractArrow arrow, ModDataNBT persistentData, boolean primary) {
-        if (condition.matches(tool, modifier) && holder.matches(shooter) && projectile instanceof TargetTracker tracker){
-            // Apply to secondary projectiles too, preserving multishot tracking.
-            if (lookTarget){
-                Entity selected = ProjectileTargetTracing.getLookedEntity(shooter, lookRange);
-                tracker.dreamtinker$lockTarget(selected instanceof LivingEntity living && target.matches(living) ? selected : null);
-            }else {
-                tracker.dreamtinker$setTargetPredicate(target);
+        if (projectile.level().isClientSide() || !condition.matches(tool, modifier) || !holder.matches(shooter)){
+            return;
+        }
+
+        ProjectileGuidance<LivingEntity> guidance = new ProjectileGuidance<>(projectile, GuidanceProfile.DEFAULT,
+                LivingEntity.class, target::matches);
+        if (lookTarget){
+            Entity selected = selectLookTarget(shooter, lookRange);
+            if (!(selected instanceof LivingEntity living) || !target.matches(living)){
+                ProjectileGuidance.detach(projectile);
+                return;
+            }
+            guidance.lockOn(living);
+        }
+        guidance.attach();
+    }
+
+    /**
+     * Resolves the launch-time look target, respecting blocks in front of the entity.
+     */
+    @Nullable
+    private static Entity selectLookTarget(LivingEntity viewer, double range) {
+        Vec3 eyePos = viewer.getEyePosition();
+        Vec3 look = viewer.getLookAngle();
+        Vec3 end = eyePos.add(look.scale(range));
+        HitResult blockHit = viewer.level().clip(new ClipContext(
+                eyePos, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, viewer));
+
+        double maxDistanceSq = range * range;
+        if (blockHit.getType() != HitResult.Type.MISS){
+            maxDistanceSq = blockHit.getLocation().distanceToSqr(eyePos);
+        }
+        AABB searchBox = viewer.getBoundingBox().expandTowards(look.scale(range)).inflate(3.0D, 3.0D, 3.0D);
+        Entity best = null;
+        double bestDistanceSq = maxDistanceSq;
+        for (Entity candidate : viewer.level().getEntities(viewer, searchBox, e -> e.isPickable() && !e.isSpectator())) {
+            float pickRadius = Math.max(0.3F, candidate.getPickRadius());
+            AABB box = candidate.getBoundingBox().inflate(pickRadius);
+            EntityHitResult hit = box.clip(eyePos, end).map(pos -> new EntityHitResult(candidate, pos)).orElse(null);
+            if (box.contains(eyePos)){
+                if (0.0D <= bestDistanceSq){
+                    best = candidate;
+                    bestDistanceSq = 0.0D;
+                }
+                continue;
+            }
+            if (hit != null){
+                double distSq = eyePos.distanceToSqr(hit.getLocation());
+                if (distSq < bestDistanceSq){
+                    best = candidate;
+                    bestDistanceSq = distSq;
+                }
             }
         }
+        return best;
     }
 
     @Override

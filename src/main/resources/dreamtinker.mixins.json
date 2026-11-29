@@ -8,7 +8,6 @@
   "mixins": [
     "isInvertedHealAndHarmMixin",
     "LivingEntityMixin",
-    "ProjectileMixin",
     "GeneralCompat.ExtraSCYTHEModifier"
   ],
   "client": [

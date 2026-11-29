@@ -31,6 +31,8 @@ import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
 import org.brahypno.changelib.DamageHelper.DamageProbe;
+import org.brahypno.changelib.projectile.GuidanceProfile;
+import org.brahypno.changelib.projectile.ProjectileGuidance;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
 import org.brahypno.dreamtinker.library.client.trail.DTClientTrail;
 import org.brahypno.dreamtinker.library.modifiers.modules.combat.NarcissusFluidFeedbacks;
@@ -50,9 +52,7 @@ import slimeknights.tconstruct.library.tools.helper.ToolAttackUtil;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import slimeknights.tconstruct.library.tools.nbt.ToolStack;
 
-import java.util.List;
-
-public class NarcissusFluidProjectile extends Projectile implements ProjectileWithPower {
+public class NarcissusFluidProjectile extends Projectile implements ProjectileWithPower, ProjectileGuidance.ManualSteering {
     private static final EntityDataAccessor<FluidStack> FLUID = SynchedEntityData.defineId(
             NarcissusFluidProjectile.class, TinkerFluids.FLUID_DATA_SERIALIZER
     );
@@ -70,13 +70,10 @@ public class NarcissusFluidProjectile extends Projectile implements ProjectileWi
     private float power;
     private int life = 30 * 20;
     private boolean crit;
-    private static final int HOMING_SCAN_INTERVAL = 4;
-    private static final double HOMING_RANGE = 12.0D;
-    private static final double HOMING_KEEP_RANGE_SQR = 14.0D * 14.0D;
     private static final double COLLISION_SEARCH_RANGE = 16.0D;
+    private static final GuidanceProfile.SearchCone FLIGHT_SEARCH = new GuidanceProfile.SearchCone(12, 45);
 
-    private int homingTargetId = -1;
-    private int nextHomingScanTick;
+    private ProjectileGuidance<Entity> flightGuidance;
 
     public final DTClientTrail shortTrail = new DTClientTrail(8, 0.0004D);
     public final DTClientTrail trail = new DTClientTrail(24, 0.0004D);
@@ -156,75 +153,8 @@ public class NarcissusFluidProjectile extends Projectile implements ProjectileWi
         );
     }
 
-    private Vec3 applyHoming(Vec3 velocity) {
-        if (this.getChaseLiving() <= 0 || this.onGround()){
-            return velocity;
-        }
-
-        Entity owner = this.getOwner();
-        Entity target = this.getCachedHomingTarget(owner);
-        if (target == null && this.tickCount >= this.nextHomingScanTick){
-            target = this.findHomingTarget(owner);
-        }
-        if (target == null){
-            return velocity;
-        }
-
-        Vec3 aim = target.position()
-                         .add(0.0D, target.getBbHeight() * 0.5D, 0.0D)
-                         .subtract(this.position());
-        if (aim.lengthSqr() <= 1.0E-7D){
-            return velocity;
-        }
-        return velocity.add(aim.normalize()).scale(0.75D * this.getChaseLiving());
-    }
-
-    private Entity getCachedHomingTarget(Entity owner) {
-        if (this.homingTargetId < 0){
-            return null;
-        }
-
-        Entity target = this.level().getEntity(this.homingTargetId);
-        if (!this.isValidHomingTarget(target, owner)
-            || target.distanceToSqr(this) > HOMING_KEEP_RANGE_SQR){
-            this.homingTargetId = -1;
-            this.nextHomingScanTick = this.tickCount;
-            return null;
-        }
-        return target;
-    }
-
-    private Entity findHomingTarget(Entity owner) {
-        this.nextHomingScanTick = this.tickCount + HOMING_SCAN_INTERVAL;
-        List<Entity> candidates = this.level().getEntitiesOfClass(
-                Entity.class,
-                this.getBoundingBox().inflate(HOMING_RANGE),
-                target -> this.isValidHomingTarget(target, owner)
-        );
-
-        Entity nearest = null;
-        double nearestDistanceSqr = Double.MAX_VALUE;
-        for (Entity candidate : candidates) {
-            double distanceSqr = candidate.distanceToSqr(this);
-            if (distanceSqr < nearestDistanceSqr){
-                nearest = candidate;
-                nearestDistanceSqr = distanceSqr;
-            }
-        }
-
-        this.homingTargetId = nearest == null ? -1 : nearest.getId();
-        return nearest;
-    }
-
-    private boolean isValidHomingTarget(Entity target, Entity owner) {
-        if (target instanceof EndCrystal){
-            return true;
-        }
-        return target instanceof LivingEntity living
-               && living.isAlive()
-               && target != owner
-               && (owner == null || !target.isAlliedTo(owner))
-               && !(target instanceof ArmorStand);
+    private static boolean acceptsFlightTarget(Entity target) {
+        return target instanceof EndCrystal || target instanceof LivingEntity && !(target instanceof ArmorStand);
     }
 
     private Vec3 applyDragAndGravity(Vec3 velocity) {
@@ -257,7 +187,12 @@ public class NarcissusFluidProjectile extends Projectile implements ProjectileWi
     }
 
     private void tickServerPhysics() {
-        Vec3 velocity = this.applyHoming(this.getDeltaMovement());
+        Vec3 originalVelocity = this.getDeltaMovement();
+        ProjectileGuidance<?> guidance = ProjectileGuidance.attachedTo(this);
+        if (guidance == null){
+            guidance = this.flightGuidance;
+        }
+        Vec3 velocity = guidance == null || this.onGround() ? originalVelocity : guidance.steerForward(originalVelocity);
         Vec3 from = this.position();
         EntityHitResult hit = this.findFirstEntityHit(from, velocity);
         boolean impacted = hit != null && hit.getType() != HitResult.Type.MISS;
@@ -276,6 +211,9 @@ public class NarcissusFluidProjectile extends Projectile implements ProjectileWi
         if (!this.isRemoved()){
             Vec3 nextVelocity = impacted ? this.getDeltaMovement() : velocity;
             this.setDeltaMovement(this.applyDragAndGravity(nextVelocity));
+            if (!impacted && velocity != originalVelocity){
+                this.hasImpulse = true;
+            }
             --this.life;
         }
     }
@@ -603,6 +541,7 @@ public class NarcissusFluidProjectile extends Projectile implements ProjectileWi
         if (stack.isEmpty()){
             this.storedTool = ItemStack.EMPTY;
             this.entityData.set(CHASE_LIVING, 0);
+            this.flightGuidance = null;
             this.entityData.set(COLOR, 0);
             return;
         }
@@ -615,6 +554,12 @@ public class NarcissusFluidProjectile extends Projectile implements ProjectileWi
         IToolStackView tool = ToolStack.from(copy);
 
         this.entityData.set(CHASE_LIVING, soulCoreLevel + 1);
+        if (!this.level().isClientSide()){
+            double turnLimit = Math.min(24.0, 8.0 + 4.0 * Math.max(0, soulCoreLevel));
+            GuidanceProfile profile = new GuidanceProfile(FLIGHT_SEARCH, FLIGHT_SEARCH, 14, 4,
+                    GuidanceProfile.Steering.CONSTANT_SPEED, turnLimit);
+            this.flightGuidance = new ProjectileGuidance<>(this, profile, Entity.class, NarcissusFluidProjectile::acceptsFlightTarget);
+        }
         this.entityData.set(COLOR, ETHelper.materialToRender(0, tool.getMaterial(0)));
     }
 

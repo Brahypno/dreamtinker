@@ -222,6 +222,9 @@ dependencies {
     implementation fg.deobf("${mod_group_id}:esotericism_tinker:${esotericism_tinker_version}")
 
 // 真正打进最终 jar 的依赖
+    jarJar(group: mod_group_id, name: 'changelib', version: changelib_range) {
+        jarJar.pin(it, changelib_version)
+    }
     jarJar(group: mod_group_id, name: 'esotericism_tinker', version: esotericism_tinker_range) {
         jarJar.pin(it, esotericism_tinker_version)
     }
@@ -287,6 +290,7 @@ tasks.named('processResources', ProcessResources).configure {
             mod_authors             : mod_authors, mod_description: mod_description,
             tcon_range              : tcon_range, mantle_range: mantle_range,
             jei_range               : jei_range,
+            changelib_range         : changelib_range,
             esotericism_tinker_range: esotericism_tinker_range
     ]
 
