@@ -4,6 +4,9 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -23,6 +26,7 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = Dreamtinker.MODID, value = Dist.CLIENT)
 public final class EntityLinkClient {
     private static final int DURATION = 22;
+    private static final int SOUL_FLIGHT_TICKS = 14;
     private static final List<Link> ACTIVE = new ArrayList<>();
     private static ClientLevel activeLevel;
 
@@ -38,8 +42,17 @@ public final class EntityLinkClient {
             boolean alreadyPlaying = ACTIVE.stream().anyMatch(link -> link.start == now
                     && link.style == message.style()
                     && link.from.entityId() == source.entityId() && link.to.entityId() == message.recipient().entityId());
-            if (!alreadyPlaying)
-                ACTIVE.add(new Link(source, message.recipient(), message.style(), now));
+            if (!alreadyPlaying){
+                Particle[] motes = null;
+                if (message.style() == S2CEntityLink.Style.SOUL_BLESSING){
+                    Minecraft minecraft = Minecraft.getInstance();
+                    boolean fullDetail = minecraft.options.particles().get() == ParticleStatus.ALL
+                            && source.position().distanceToSqr(minecraft.gameRenderer.getMainCamera().getPosition()) <= 24 * 24;
+                    motes = new Particle[fullDetail ? 4 : 2];
+                    spawnSoulFragments(level, source.position());
+                }
+                ACTIVE.add(new Link(source, message.recipient(), message.style(), now, motes));
+            }
         }
     }
 
@@ -54,10 +67,17 @@ public final class EntityLinkClient {
     public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END)
             return;
-        ClientLevel level = Minecraft.getInstance().level;
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientLevel level = minecraft.level;
         updateLevel(level);
-        if (level != null)
-            ACTIVE.removeIf(link -> level.getGameTime() - link.start >= DURATION);
+        if (level == null)
+            return;
+        long now = level.getGameTime();
+        ACTIVE.removeIf(link -> now - link.start >= DURATION);
+        for (Link link : ACTIVE){
+            if (link.motes != null)
+                moveSoulMotes(minecraft.particleEngine, level, link, now - link.start);
+        }
     }
 
     @SubscribeEvent
@@ -83,6 +103,11 @@ public final class EntityLinkClient {
             Vec3 midpoint = from.lerp(to, 0.5);
             if (midpoint.lengthSqr() > 40 * 40 || from.distanceToSqr(to) < 0.01)
                 continue;
+            var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+            if (link.motes != null){
+                drawSoulSeal(core, matrix, link.from.position().subtract(camera), age);
+                continue;
+            }
             Vec3 direction = to.subtract(from).normalize();
             Vec3 across = direction.cross(midpoint.normalize()).normalize();
             if (across.lengthSqr() == 0)
@@ -91,20 +116,88 @@ public final class EntityLinkClient {
                 across = new Vec3(1, 0, 0);
             boolean simple = reduced || midpoint.lengthSqr() > 20 * 20;
             boolean glacial = link.style == S2CEntityLink.Style.GLACIAL_RIVER;
-            int glowColor = glacial ? 0x60A8FF : 0xC5D2FF;
-            int coreColor = glacial ? 0xC8FAFF : 0xFFF5DB;
-            int threadColor = glacial ? 0x7BE5FF : 0xE6E9FF;
+            LinkColors colors = glacial ? LinkColors.GLACIAL : LinkColors.PALE;
             int segments = simple ? 12 : glacial ? 32 : 24;
             Curve curve = new Curve(from, to, across, age, glacial, link.from.entityId() * 0.69f);
-            var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
-            draw(core, matrix, curve, 0, 0.055, glowColor, glacial ? 0.7 : 0.32, segments);
-            draw(core, matrix, curve, 0, glacial ? 0.019 : 0.024, coreColor, 1, segments);
+            draw(core, matrix, curve, 0, 0.055, colors.glow, glacial ? 0.7 : 0.32, segments);
+            draw(core, matrix, curve, 0, glacial ? 0.019 : 0.024, colors.core, 1, segments);
             if (!simple){
-                draw(core, matrix, curve, -1, 0.013, threadColor, 0.65, segments);
-                draw(core, matrix, curve, 1, 0.013, threadColor, 0.65, segments);
+                draw(core, matrix, curve, -1, 0.013, colors.thread, 0.65, segments);
+                draw(core, matrix, curve, 1, 0.013, colors.thread, 0.65, segments);
             }
         }
         buffer.endBatch(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+    }
+
+    private static void moveSoulMotes(ParticleEngine engine, ClientLevel level, Link link, long age) {
+        Vec3 from = link.from.position();
+        Vec3 to = position(level, link.to, 1);
+        Vec3 delta = to.subtract(from);
+        Vec3 across = new Vec3(-delta.z, 0, delta.x).normalize();
+        for (int mote = 0; mote < link.motes.length; mote++){
+            long elapsed = age - 1 - mote * 2;
+            if (elapsed < 0 || elapsed >= SOUL_FLIGHT_TICKS)
+                continue;
+            double progress = (double) elapsed / SOUL_FLIGHT_TICKS;
+            Vec3 point = soulPath(from, to, across, progress, mote);
+            Vec3 next = soulPath(from, to, across, progress + 1.0 / SOUL_FLIGHT_TICKS, mote);
+            Particle particle = link.motes[mote];
+            if (elapsed == 0 && particle == null){
+                particle = engine.createParticle(ParticleTypes.SOUL, point.x, point.y, point.z, 0, 0, 0);
+                if (particle != null){
+                    particle.scale(1.35f - mote * 0.12f);
+                    particle.setLifetime(SOUL_FLIGHT_TICKS - 1);
+                    link.motes[mote] = particle;
+                }
+            }
+            if (particle != null && particle.isAlive()){
+                particle.setPos(point.x, point.y, point.z);
+                particle.setParticleSpeed(next.x - point.x, next.y - point.y, next.z - point.z);
+            }
+        }
+    }
+
+    private static Vec3 soulPath(Vec3 from, Vec3 to, Vec3 across, double progress, int mote) {
+        double envelope = Math.sin(progress * Math.PI);
+        double swirl = Math.sin(progress * Math.PI * 2 + mote * Math.PI / 2);
+        return from.lerp(to, progress).add(across.scale(envelope * swirl * 0.32))
+                .add(0, envelope * (0.62 + 0.10 * mote), 0);
+    }
+
+    private static void spawnSoulFragments(ClientLevel level, Vec3 origin) {
+        for (int fragment = 0; fragment < 6; fragment++){
+            double angle = fragment * Math.PI / 3;
+            double x = Math.cos(angle);
+            double z = Math.sin(angle);
+            level.addParticle(ParticleTypes.SOUL, origin.x + x * 0.42, origin.y - 0.25, origin.z + z * 0.42,
+                              x * 0.045, 0.035, z * 0.045);
+        }
+    }
+
+    private static void drawSoulSeal(VertexConsumer consumer, Matrix4f matrix, Vec3 origin, float age) {
+        float progress = Mth.clamp(age / 13f, 0f, 1f);
+        int alpha = (int) ((1 - progress) * 155);
+        if (alpha == 0)
+            return;
+        double inner = 0.48 + progress * 0.62;
+        double outer = inner + 0.025;
+        Vec3 center = origin.add(0, progress * 0.25 - 0.37, 0);
+        for (int shard = 0; shard < 4; shard++){
+            double start = shard * Math.PI / 2 + 0.42 * progress;
+            double length = Math.PI / 2 - 0.10 - 0.72 * progress;
+            for (int segment = 0; segment < 6; segment++){
+                double a = start + length * segment / 6;
+                double b = start + length * (segment + 1) / 6;
+                sealVertex(consumer, matrix, center, a, outer, alpha);
+                sealVertex(consumer, matrix, center, a, inner, alpha);
+                sealVertex(consumer, matrix, center, b, inner, alpha);
+                sealVertex(consumer, matrix, center, b, outer, alpha);
+            }
+        }
+    }
+
+    private static void sealVertex(VertexConsumer consumer, Matrix4f matrix, Vec3 center, double angle, double radius, int alpha) {
+        vertex(consumer, matrix, center.add(Math.cos(angle) * radius, 0, Math.sin(angle) * radius), 0x86AFAF, alpha);
     }
 
     private static Vec3 position(ClientLevel level, S2CEntityLink.Endpoint endpoint, float partialTick) {
@@ -154,5 +247,10 @@ public final class EntityLinkClient {
                 .color(color >> 16 & 255, color >> 8 & 255, color & 255, alpha).endVertex();
     }
 
-    private record Link(S2CEntityLink.Endpoint from, S2CEntityLink.Endpoint to, S2CEntityLink.Style style, long start) {}
+    private record Link(S2CEntityLink.Endpoint from, S2CEntityLink.Endpoint to, S2CEntityLink.Style style, long start, Particle[] motes) {}
+
+    private record LinkColors(int glow, int core, int thread) {
+        private static final LinkColors PALE = new LinkColors(0xC5D2FF, 0xFFF5DB, 0xE6E9FF);
+        private static final LinkColors GLACIAL = new LinkColors(0x60A8FF, 0xC8FAFF, 0x7BE5FF);
+    }
 }

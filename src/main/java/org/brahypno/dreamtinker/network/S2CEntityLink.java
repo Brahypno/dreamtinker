@@ -12,7 +12,8 @@ import java.util.function.Supplier;
 public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipient) {
     public enum Style {
         PALE_OATH,
-        GLACIAL_RIVER
+        GLACIAL_RIVER,
+        SOUL_BLESSING
     }
 
     public record Endpoint(int entityId, Vec3 position) {

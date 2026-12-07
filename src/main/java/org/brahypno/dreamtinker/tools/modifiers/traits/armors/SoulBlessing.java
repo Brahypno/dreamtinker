@@ -2,9 +2,13 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.armors;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
@@ -13,7 +17,10 @@ import net.minecraft.world.phys.AABB;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.Tags;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.jetbrains.annotations.NotNull;
@@ -62,14 +69,13 @@ public class SoulBlessing extends Modifier implements InventoryTickModifierHook,
 
     public void onLivingDeath(LivingDeathEvent event) {
         LivingEntity entity = event.getEntity();
-        if (entity.level().isClientSide || event.isCanceled())
+        if (!(entity.level() instanceof ServerLevel serverLevel) || event.isCanceled())
             return;
         for (EquipmentSlot slot : ETModifierCheck.slots) {
             if (0 < ETModifierCheck.getModifierLevel(entity, DreamtinkerModifiers.soul_blessing.getId(), slot)){
                 ItemStack stack = entity.getItemBySlot(slot);
                 ToolStack ts = ToolStack.from(stack);
                 if (0 == ts.getPersistentData().getInt(TAG_SOUL_BOUND)){
-                    Entity killer = event.getSource().getDirectEntity();
                     int hitRadius = SoulBoundRange.get();
                     List<LivingEntity> nearbyEntities =
                             entity.level().getEntitiesOfClass(LivingEntity.class, new AABB(entity.position().subtract(hitRadius, hitRadius, hitRadius),
@@ -77,11 +83,24 @@ public class SoulBlessing extends Modifier implements InventoryTickModifierHook,
 
                     // 遍历实体列表
                     for (LivingEntity scapegoat : nearbyEntities) {
-                        if (!scapegoat.is(entity) && (!scapegoat.getType().is(Tags.EntityTypes.BOSSES) || null == killer || !scapegoat.is(killer))){
-                            ts.getPersistentData().putInt(TAG_SOUL_BOUND, SoulBoundCoolDown.get());
+                        if (scapegoat != entity && scapegoat.isAlive() && !scapegoat.getType().is(Tags.EntityTypes.BOSSES)
+                            && (!(scapegoat instanceof Player) || !entity.isAlliedTo(scapegoat))){
+                            var source = S2CEntityLink.Endpoint.of(scapegoat);
+                            int deathsBefore = playerDeaths(scapegoat);
+                            float healthBefore = scapegoat.getHealth();
+                            int invulnerabilityBefore = scapegoat.invulnerableTime;
                             scapegoat.invulnerableTime = 0;
                             scapegoat.setHealth(0.0F);
                             scapegoat.die(event.getSource());
+                            if (!confirmedDeath(scapegoat, deathsBefore)){
+                                // Some listeners cancel death without restoring the health we cleared.
+                                if (!scapegoat.isRemoved() && scapegoat.getHealth() <= 0)
+                                    scapegoat.setHealth(healthBefore);
+                                if (scapegoat.invulnerableTime == 0)
+                                    scapegoat.invulnerableTime = invulnerabilityBefore;
+                                return;
+                            }
+                            ts.getPersistentData().putInt(TAG_SOUL_BOUND, SoulBoundCoolDown.get());
                             event.setCanceled(true);
                             entity.deathTime = 0;
                             entity.setHealth(Math.max(entity.getMaxHealth() * 0.10F, entity.getHealth()));
@@ -90,6 +109,7 @@ public class SoulBlessing extends Modifier implements InventoryTickModifierHook,
                             entity.fallDistance = 0.0F;          // 清坠落
                             entity.setLastHurtByMob(null);       // 清仇恨，防止立刻被同一来源补刀
                             entity.hurtMarked = true;            // 强制一次位置/生命同步
+                            sendSacrificeVisual(serverLevel, event, entity, source);
                             return;
                         }
                     }
@@ -97,6 +117,30 @@ public class SoulBlessing extends Modifier implements InventoryTickModifierHook,
 
             }
         }
+    }
+
+    private static int playerDeaths(LivingEntity entity) {
+        return entity instanceof ServerPlayer player ? player.getStats().getValue(Stats.CUSTOM.get(Stats.DEATHS)) : 0;
+    }
+
+    private static boolean confirmedDeath(LivingEntity entity, int deathsBefore) {
+        // A canceled death can leave zero health without reaching vanilla's death handling.
+        return entity instanceof ServerPlayer ? playerDeaths(entity) > deathsBefore
+                : entity.hasPose(Pose.DYING) || entity.getRemovalReason() == LivingEntity.RemovalReason.KILLED;
+    }
+
+    private static void sendSacrificeVisual(ServerLevel level, LivingDeathEvent event, LivingEntity wearer,
+                                            S2CEntityLink.Endpoint source) {
+        var recipient = S2CEntityLink.Endpoint.of(wearer);
+        var center = source.position().lerp(recipient.position(), 0.5);
+        var packet = new S2CEntityLink(S2CEntityLink.Style.SOUL_BLESSING, List.of(source), recipient);
+        var server = level.getServer();
+        server.tell(new TickTask(server.getTickCount(), () -> {
+            if (event.isCanceled() && wearer.isAlive() && wearer.level() == level){
+                DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                        () -> new PacketDistributor.TargetPoint(center.x, center.y, center.z, 32, level.dimension())), packet);
+            }
+        }));
     }
 
     @Override
