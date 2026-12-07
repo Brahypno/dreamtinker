@@ -12,7 +12,7 @@ import java.util.Optional;
 @Mod.EventBusSubscriber(modid = Dreamtinker.MODID)
 public class DNetwork {
     // Unique channel name (use your mod id)
-    public static final String PROTOCOL_VERSION = "1";
+    public static final String PROTOCOL_VERSION = "2";
     public static final SimpleChannel CHANNEL =
             NetworkRegistry.newSimpleChannel(new ResourceLocation(Dreamtinker.MODID, "msg"), () -> PROTOCOL_VERSION, PROTOCOL_VERSION::equals,
                                              PROTOCOL_VERSION::equals);
@@ -39,6 +39,9 @@ public class DNetwork {
                                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(packetId++, S2CNarcissusSigilShot.class, S2CNarcissusSigilShot::encode,
                                 S2CNarcissusSigilShot::decode, S2CNarcissusSigilShot::handle,
+                                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(packetId++, S2CAsOneRevival.class, S2CAsOneRevival::encode,
+                                S2CAsOneRevival::decode, S2CAsOneRevival::handle,
                                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 }

@@ -3,6 +3,8 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.material.star_regulus;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
@@ -18,8 +20,11 @@ import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CAsOneRevival;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.brahypno.esotericismtinker.utils.MessagesUtil;
 import org.jetbrains.annotations.NotNull;
@@ -48,6 +53,7 @@ import slimeknights.tconstruct.library.tools.nbt.ToolStack;
 
 import javax.annotation.Nullable;
 import java.util.*;
+import java.util.concurrent.ThreadLocalRandom;
 
 import static net.minecraft.nbt.Tag.TAG_INT;
 import static org.brahypno.dreamtinker.config.DreamtinkerConfig.*;
@@ -131,7 +137,7 @@ public class as_one extends Modifier implements EquipmentChangeModifierHook, Mod
 
     public void onLivingDeath(LivingDeathEvent event) {
         LivingEntity entity = event.getEntity();
-        if (entity.level().isClientSide || event.isCanceled())
+        if (!(entity.level() instanceof ServerLevel level) || event.isCanceled())
             return;
         ToolStack tool = getPossibleToolWithModifierTag(entity, this.getId(), TAG_AS_ONE);
         if (null == tool)
@@ -149,6 +155,16 @@ public class as_one extends Modifier implements EquipmentChangeModifierHook, Mod
         entity.fallDistance = 0.0F;          // 清坠落
         entity.setLastHurtByMob(null);       // 清仇恨，防止立刻被同一来源补刀
         entity.hurtMarked = true;            // 强制一次位置/生命同步
+
+        // DeathHandler and other listeners can still revoke the resurrection before the event returns.
+        int upperOffset = ThreadLocalRandom.current().nextInt(30, 61);
+        S2CAsOneRevival visual = new S2CAsOneRevival(entity.position(), entity.getBbWidth(), entity.getBbHeight(), upperOffset);
+        var server = level.getServer();
+        server.tell(new TickTask(server.getTickCount(), () -> {
+            if (event.isCanceled() && entity.isAlive() && entity.level() == level){
+                DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity), visual);
+            }
+        }));
     }
 
     @Override

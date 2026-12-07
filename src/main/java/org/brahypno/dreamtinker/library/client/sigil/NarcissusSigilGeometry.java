@@ -61,11 +61,11 @@ public final class NarcissusSigilGeometry {
         return List.copyOf(paths);
     }
 
-    private static Path polygon(int sides, float radius, double rotation, float start, float end, boolean core) {
+    static Path polygon(int sides, float radius, double rotation, float start, float end, boolean core) {
         return ellipse(radius, radius, rotation, sides, start, end, core);
     }
 
-    private static Path ellipse(float xRadius, float yRadius, double rotation, int segments, float start, float end, boolean core) {
+    static Path ellipse(float xRadius, float yRadius, double rotation, int segments, float start, float end, boolean core) {
         float[] points = new float[(segments + 1) * 2];
         double cos = Math.cos(rotation);
         double sin = Math.sin(rotation);
