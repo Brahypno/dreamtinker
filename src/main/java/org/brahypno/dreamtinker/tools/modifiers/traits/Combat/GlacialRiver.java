@@ -2,9 +2,14 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.Combat;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.network.PacketDistributor;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
@@ -16,6 +21,7 @@ import slimeknights.tconstruct.library.tools.context.ToolAttackContext;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 
 import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.brahypno.dreamtinker.config.DreamtinkerCachedConfig.*;
@@ -35,34 +41,42 @@ public class GlacialRiver extends Modifier implements MeleeDamageModifierHook, M
 
     @Override
     public float getMeleeDamage(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float baseDamage, float damage) {
-        Level level = context.getLevel();
-        float damageboost = 0;
-        for (LivingEntity aoeTarget : level.getEntitiesOfClass(LivingEntity.class,
-                                                               context.getAttacker().getBoundingBox().inflate(glacialRiverRange.get(), 0.25D, 5))) {
-            if (aoeTarget.isAlliedTo(context.getAttacker()))
-                continue;
-            float life_hurt = (float) (aoeTarget.getMaxHealth() * glacialRiverPortion.get());
-            float life = !glacialRiverKillPlayer.get() && aoeTarget instanceof Player && aoeTarget.getHealth() - life_hurt < 1 ? 1 :
-                         (aoeTarget.getHealth()) - life_hurt;
-            aoeTarget.setHealth(life);
-            damageboost += life_hurt;
-        }
-        damage += damageboost;
-        return damage;
+        return damage + drainNearbyHealth(context);
     }
 
     @Override
     public void onMonsterMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damage) {
-        //cannot boost damage, so just do range HP set
+        drainNearbyHealth(context);
+    }
+
+    private static float drainNearbyHealth(ToolAttackContext context) {
         Level level = context.getLevel();
+        LivingEntity attacker = context.getAttacker();
+        List<S2CEntityLink.Endpoint> sources = new ArrayList<>();
+        float damageBoost = 0;
         for (LivingEntity aoeTarget : level.getEntitiesOfClass(LivingEntity.class,
-                                                               context.getAttacker().getBoundingBox().inflate(glacialRiverRange.get(), 0.25D, 5))) {
-            if (aoeTarget.isAlliedTo(context.getAttacker()))
+                                                               attacker.getBoundingBox().inflate(glacialRiverRange.get(), 0.25D, 5))) {
+            if (aoeTarget.isAlliedTo(attacker))
                 continue;
-            float life_hurt = (float) (aoeTarget.getMaxHealth() * glacialRiverPortion.get());
-            float life = !glacialRiverKillPlayer.get() && aoeTarget instanceof Player && aoeTarget.getHealth() - life_hurt < 1 ? 1 :
-                         (aoeTarget.getHealth()) - life_hurt;
-            aoeTarget.setHealth(life);
+            float before = aoeTarget.getHealth();
+            float nominalDrain = (float) (aoeTarget.getMaxHealth() * glacialRiverPortion.get());
+            float after = before - nominalDrain;
+            if (!glacialRiverKillPlayer.get() && aoeTarget instanceof Player && after < 1)
+                after = 1;
+            aoeTarget.setHealth(after);
+            damageBoost += nominalDrain;
+            if (level instanceof ServerLevel && aoeTarget != attacker && aoeTarget.getHealth() < before)
+                sources.add(S2CEntityLink.Endpoint.of(aoeTarget));
         }
+        if (level instanceof ServerLevel serverLevel && !sources.isEmpty()){
+            var recipient = S2CEntityLink.Endpoint.of(attacker);
+            var origin = recipient.position();
+            var packet = new S2CEntityLink(S2CEntityLink.Style.GLACIAL_RIVER, sources, recipient);
+            var server = serverLevel.getServer();
+            // The hook also serves other attack paths. Queue one batch after its confirmed health writes.
+            server.tell(new TickTask(server.getTickCount(), () -> DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                    () -> new PacketDistributor.TargetPoint(origin.x, origin.y, origin.z, 32, serverLevel.dimension())), packet)));
+        }
+        return damageBoost;
     }
 }
