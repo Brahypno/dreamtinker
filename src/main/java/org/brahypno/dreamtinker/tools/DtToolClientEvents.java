@@ -13,6 +13,7 @@ import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.DreamtinkerModule;
 import org.brahypno.dreamtinker.library.client.DTItemProperties;
 import org.brahypno.dreamtinker.library.client.particle.ColoredSweepParticle;
+import org.brahypno.dreamtinker.library.client.particle.DespairMistParticle;
 import org.brahypno.dreamtinker.library.client.particle.VibeBarParticle;
 import org.brahypno.dreamtinker.library.compat.ars_nouveau.NovaRegistry;
 import slimeknights.tconstruct.common.ClientEventBase;
@@ -63,5 +64,6 @@ public class DtToolClientEvents extends ClientEventBase {
     public static void onRegisterParticleProviders(RegisterParticleProvidersEvent e) {
         e.registerSpriteSet(DreamtinkerModule.VIBE_BAR.get(), VibeBarParticle.Provider::new);
         e.registerSpriteSet(DreamtinkerModule.COLORED_SWEEP.get(), ColoredSweepParticle.Provider::new);
+        e.registerSpriteSet(DreamtinkerModule.DESPAIR_MIST.get(), DespairMistParticle.Provider::new);
     }
 }

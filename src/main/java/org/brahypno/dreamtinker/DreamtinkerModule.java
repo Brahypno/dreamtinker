@@ -2,6 +2,7 @@ package org.brahypno.dreamtinker;
 
 import com.mojang.serialization.Codec;
 import net.minecraft.core.particles.ParticleType;
+import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.effect.MobEffect;
@@ -77,6 +78,8 @@ public abstract class DreamtinkerModule {
 
     public static final RegistryObject<ParticleType<VibeBarParticleOptions>> VIBE_BAR =
             PARTICLES.register("vibe_bar", VibeBarParticleType::new);
+    public static final RegistryObject<SimpleParticleType> DESPAIR_MIST =
+            PARTICLES.register("despair_mist", () -> new SimpleParticleType(false));
 
     public static final RegistryObject<ParticleType<ColoredSweepOptions>> COLORED_SWEEP =
             PARTICLES.register("colored_sweep", () -> new ParticleType<ColoredSweepOptions>(false, ColoredSweepOptions.DESERIALIZER) {
