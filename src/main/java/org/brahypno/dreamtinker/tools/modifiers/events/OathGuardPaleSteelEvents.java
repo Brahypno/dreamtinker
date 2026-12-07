@@ -20,7 +20,10 @@ import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CPaleOathTransfer;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.dreamtinker.utils.EquippedModifierSnapshot;
 import org.brahypno.esotericismtinker.utils.CompatUtils.CuriosCompat;
@@ -88,7 +91,17 @@ public class OathGuardPaleSteelEvents {
                     remaining -= transfer;
                     totalTransferred += transfer;
 
+                    float health = guardian.getHealth();
+                    float absorption = guardian.getAbsorptionAmount();
                     guardian.hurt(event.getSource(), transfer);
+                    if (guardian.getHealth() < health || guardian.getAbsorptionAmount() < absorption){
+                        var from = S2CPaleOathTransfer.Endpoint.of(target);
+                        var to = S2CPaleOathTransfer.Endpoint.of(guardian);
+                        var center = from.position().lerp(to.position(), 0.5);
+                        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                                () -> new PacketDistributor.TargetPoint(center.x, center.y, center.z, 32, level.dimension())),
+                                new S2CPaleOathTransfer(from, to));
+                    }
                 }
             }
             finally {
