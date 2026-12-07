@@ -41,7 +41,7 @@ public final class EntityLinkClient {
         for (var source : message.sources()){
             boolean alreadyPlaying = ACTIVE.stream().anyMatch(link -> link.start == now
                     && link.style == message.style()
-                    && link.from.entityId() == source.entityId() && link.to.entityId() == message.recipient().entityId());
+                    && sameEndpoint(link.from, source) && sameEndpoint(link.to, message.recipient()));
             if (!alreadyPlaying){
                 Particle[] motes = null;
                 if (message.style() == S2CEntityLink.Style.SOUL_BLESSING){
@@ -54,6 +54,11 @@ public final class EntityLinkClient {
                 ACTIVE.add(new Link(source, message.recipient(), message.style(), now, motes));
             }
         }
+    }
+
+    private static boolean sameEndpoint(S2CEntityLink.Endpoint first, S2CEntityLink.Endpoint second) {
+        return first.entityId() == second.entityId()
+                && (first.entityId() >= 0 || first.position().equals(second.position()));
     }
 
     private static void updateLevel(ClientLevel level) {
@@ -73,7 +78,7 @@ public final class EntityLinkClient {
         if (level == null)
             return;
         long now = level.getGameTime();
-        ACTIVE.removeIf(link -> now - link.start >= DURATION);
+        ACTIVE.removeIf(link -> now - link.start >= (link.style == S2CEntityLink.Style.DOOM_RAY ? 15 : DURATION));
         for (Link link : ACTIVE){
             if (link.motes != null)
                 moveSoulMotes(minecraft.particleEngine, level, link, now - link.start);
@@ -114,6 +119,10 @@ public final class EntityLinkClient {
                 across = direction.cross(new Vec3(0, 1, 0)).normalize();
             if (across.lengthSqr() == 0)
                 across = new Vec3(1, 0, 0);
+            if (link.style == S2CEntityLink.Style.DOOM_RAY){
+                drawDoomRay(core, matrix, from, to, across, age);
+                continue;
+            }
             boolean simple = reduced || midpoint.lengthSqr() > 20 * 20;
             boolean glacial = link.style == S2CEntityLink.Style.GLACIAL_RIVER;
             LinkColors colors = glacial ? LinkColors.GLACIAL : LinkColors.PALE;
@@ -127,6 +136,26 @@ public final class EntityLinkClient {
             }
         }
         buffer.endBatch(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+    }
+
+    private static void drawDoomRay(VertexConsumer consumer, Matrix4f matrix, Vec3 from, Vec3 to, Vec3 across, float age) {
+        float front = Mth.clamp(age / 5f, 0f, 1f);
+        float fade = 1f - Mth.clamp((age - 5f) / 10f, 0f, 1f);
+        Vec3 tip = from.lerp(to, front);
+        Vec3 tail = from.lerp(to, Mth.clamp((age - 6f) / 10f, 0f, front));
+        if (tail.distanceToSqr(tip) < 0.0001)
+            return;
+        rayRibbon(consumer, matrix, tail, tip, across.scale(0.15 * fade), 0xD52416, (int) (185 * fade));
+        rayRibbon(consumer, matrix, tail, tip, across.scale(0.049 * fade), 0xFFD060, (int) (247 * fade));
+        Vec3 flashStart = tip.lerp(tail, 0.20);
+        rayRibbon(consumer, matrix, flashStart, tip, across.scale(0.085 * fade), 0xFFF4AE, (int) (230 * fade));
+    }
+
+    private static void rayRibbon(VertexConsumer out, Matrix4f matrix, Vec3 from, Vec3 to, Vec3 edge, int color, int alpha) {
+        vertex(out, matrix, from.add(edge), color, alpha / 2);
+        vertex(out, matrix, from.subtract(edge), color, alpha / 2);
+        vertex(out, matrix, to.subtract(edge.scale(0.60)), color, alpha);
+        vertex(out, matrix, to.add(edge.scale(0.60)), color, alpha);
     }
 
     private static void moveSoulMotes(ParticleEngine engine, ClientLevel level, Link link, long age) {
@@ -201,7 +230,7 @@ public final class EntityLinkClient {
     }
 
     private static Vec3 position(ClientLevel level, S2CEntityLink.Endpoint endpoint, float partialTick) {
-        Entity entity = level.getEntity(endpoint.entityId());
+        Entity entity = endpoint.entityId() < 0 ? null : level.getEntity(endpoint.entityId());
         return entity == null || !entity.isAlive() ? endpoint.position() : entity.getPosition(partialTick).add(0, entity.getBbHeight() * 0.65, 0);
     }
 

@@ -12,7 +12,7 @@ import java.util.Optional;
 @Mod.EventBusSubscriber(modid = Dreamtinker.MODID)
 public class DNetwork {
     // Unique channel name (use your mod id)
-    public static final String PROTOCOL_VERSION = "5";
+    public static final String PROTOCOL_VERSION = "6";
     public static final SimpleChannel CHANNEL =
             NetworkRegistry.newSimpleChannel(new ResourceLocation(Dreamtinker.MODID, "msg"), () -> PROTOCOL_VERSION, PROTOCOL_VERSION::equals,
                                              PROTOCOL_VERSION::equals);

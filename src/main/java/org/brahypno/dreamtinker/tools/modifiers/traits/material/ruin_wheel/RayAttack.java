@@ -1,18 +1,24 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.material.ruin_wheel;
 
+import net.minecraft.core.particles.DustColorTransitionOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.changelib.DamageHelper.DamageProbe;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
+import org.joml.Vector3f;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
@@ -29,15 +35,18 @@ import javax.annotation.Nullable;
 import java.util.*;
 
 public class RayAttack extends Modifier implements ProjectileHitModifierHook, MeleeHitModifierHook, MonsterMeleeHitModifierHook {
+    private static final DustColorTransitionOptions HIT_SPARK =
+            new DustColorTransitionOptions(new Vector3f(1.0f, 0.64f, 0.17f), new Vector3f(0.64f, 0.11f, 0.04f), 0.70f);
+
     private static void triggerBarrelRuin(
             LivingEntity attacker,
             Entity mainTarget,
             DamageSource branchSource,
             float originalDamage,
-            int level
+            int level,
+            boolean showPrimaryHit
     ) {
-        Level levelObj = attacker.level();
-        if (levelObj.isClientSide || originalDamage <= 0.0F){
+        if (!(attacker.level() instanceof ServerLevel levelObj) || originalDamage <= 0.0F){
             return;
         }
 
@@ -79,8 +88,16 @@ public class RayAttack extends Modifier implements ProjectileHitModifierHook, Me
         hitEntities.add(mainTarget.getUUID());
 
         int hit = 0;
+        Vec3 visualStart = mainTarget.position();
+        if (mainTarget instanceof LivingEntity living){
+            visualStart = visualStart.add(0, living.getBbHeight() * 0.78, 0);
+            if (showPrimaryHit)
+                spawnImpactSparks(levelObj, living);
+        }
+        double scanned = 0;
 
         for (double traveled = step; traveled <= distance && hit < maxTargets; traveled += step) {
+            scanned = traveled;
             Vec3 center = mainTarget.position().add(dir.scale(traveled));
             AABB box = new AABB(
                     center.x - radius, center.y - radius, center.z - radius,
@@ -101,6 +118,7 @@ public class RayAttack extends Modifier implements ProjectileHitModifierHook, Me
             for (LivingEntity pierceTarget : candidates) {
                 boolean hurt = DamageProbe.mediumDamageBoolean(pierceTarget, branchSource, damage);
                 if (hurt){
+                    spawnImpactSparks(levelObj, pierceTarget);
                     hitEntities.add(pierceTarget.getUUID());
                     damage *= 0.70F;
                     hit++;
@@ -108,6 +126,22 @@ public class RayAttack extends Modifier implements ProjectileHitModifierHook, Me
                 }
             }
         }
+        if (scanned > 0){
+            // A successful primary impact fires the ray even if the follow-through finds no target.
+            Vec3 visualEnd = visualStart.add(dir.scale(scanned));
+            Vec3 midpoint = visualStart.lerp(visualEnd, 0.5);
+            DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                    () -> new PacketDistributor.TargetPoint(midpoint.x, midpoint.y, midpoint.z, 32, levelObj.dimension())),
+                    new S2CEntityLink(S2CEntityLink.Style.DOOM_RAY, List.of(S2CEntityLink.Endpoint.fixed(visualStart)),
+                                      S2CEntityLink.Endpoint.fixed(visualEnd)));
+        }
+    }
+
+    private static void spawnImpactSparks(ServerLevel level, LivingEntity target) {
+        double y = target.getY(0.78);
+        double spread = Math.max(0.16, target.getBbWidth() * 0.37);
+        level.sendParticles(HIT_SPARK, target.getX(), y, target.getZ(), 19, spread, 0.25, spread, 0.14);
+        level.sendParticles(ParticleTypes.SMALL_FLAME, target.getX(), y, target.getZ(), 9, spread * 0.70, 0.19, spread * 0.70, 0.12);
     }
 
     @Override
@@ -117,7 +151,7 @@ public class RayAttack extends Modifier implements ProjectileHitModifierHook, Me
             float Theoretical_damage = Math.max(0.5f, ETModifierCheck.getMeleeDamage(context.getAttacker(), context.getTarget(), tool, true));
             Theoretical_damage = Math.max(Theoretical_damage, damageDealt);
             DamageSource dmg = DreamtinkerDamageTypes.source(target.level().registryAccess(), DreamtinkerDamageTypes.ruin_wheel, context.makeDamageSource());
-            triggerBarrelRuin(context.getAttacker(), target, dmg, Theoretical_damage, modifier.getLevel());
+            triggerBarrelRuin(context.getAttacker(), target, dmg, Theoretical_damage, modifier.getLevel(), true);
         }
     }
 
@@ -126,7 +160,7 @@ public class RayAttack extends Modifier implements ProjectileHitModifierHook, Me
         float damage = ETModifierCheck.getDamage(projectile);
         if (null != target && null != attacker && attacker.isAlive() && !attacker.level().isClientSide){
             DamageSource dmg = DreamtinkerDamageTypes.source(target.level().registryAccess(), DreamtinkerDamageTypes.ruin_wheel, projectile, attacker);
-            triggerBarrelRuin(attacker, target, dmg, damage, modifier.getLevel());
+            triggerBarrelRuin(attacker, target, dmg, damage, modifier.getLevel(), notBlocked);
         }
         return false;
     }
@@ -136,7 +170,7 @@ public class RayAttack extends Modifier implements ProjectileHitModifierHook, Me
         float damage = ETModifierCheck.getDamage(projectile);
         if (null != owner && owner.isAlive() && !owner.level().isClientSide){
             DamageSource dmg = DreamtinkerDamageTypes.source(owner.level().registryAccess(), DreamtinkerDamageTypes.ruin_wheel, projectile, owner);
-            triggerBarrelRuin(owner, projectile, dmg, damage, modifier.getLevel());
+            triggerBarrelRuin(owner, projectile, dmg, damage, modifier.getLevel(), false);
         }
         return false;
     }

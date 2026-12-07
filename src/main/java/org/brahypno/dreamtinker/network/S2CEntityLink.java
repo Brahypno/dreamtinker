@@ -13,10 +13,15 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
     public enum Style {
         PALE_OATH,
         GLACIAL_RIVER,
-        SOUL_BLESSING
+        SOUL_BLESSING,
+        DOOM_RAY
     }
 
     public record Endpoint(int entityId, Vec3 position) {
+        public static Endpoint fixed(Vec3 position) {
+            return new Endpoint(-1, position);
+        }
+
         public static Endpoint of(LivingEntity entity) {
             return new Endpoint(entity.getId(), entity.position().add(0, entity.getBbHeight() * 0.65, 0));
         }
