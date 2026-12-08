@@ -9,6 +9,7 @@ import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -44,6 +45,8 @@ public final class EntityLinkClient {
                     && link.style == message.style()
                     && sameEndpoint(link.from, source) && sameEndpoint(link.to, message.recipient()));
             if (!alreadyPlaying){
+                if (message.style().isPupalOmen())
+                    ACTIVE.removeIf(link -> link.style.isPupalOmen() && sameEndpoint(link.from, source));
                 Particle[] motes = null;
                 if (message.style() == S2CEntityLink.Style.SOUL_BLESSING){
                     Minecraft minecraft = Minecraft.getInstance();
@@ -111,6 +114,13 @@ public final class EntityLinkClient {
             if (age < 0 || age >= DURATION)
                 continue;
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
+            if (link.style.isPupalOmen()){
+                if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer && wearer.isAlive()){
+                    var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+                    PupalOmenVfx.render(core, matrix, from, wearer, partialTick, age / DURATION, link.style);
+                }
+                continue;
+            }
             Vec3 to = position(level, link.to, partialTick).subtract(camera);
             Vec3 midpoint = from.lerp(to, 0.5);
             if (midpoint.lengthSqr() > 40 * 40 || from.distanceToSqr(to) < 0.01)

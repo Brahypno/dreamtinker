@@ -18,11 +18,22 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         SUNLESS,
         MOON_READY,
         MOON_RELEASE,
-        MOON_FADE;
+        MOON_FADE,
+        OMEN_SCALE,
+        OMEN_WING,
+        OMEN_SCALE_MOLT,
+        OMEN_WING_MOLT;
 
         public boolean isMoonPhase() {
             return switch (this) {
                 case MOON_READY, MOON_RELEASE, MOON_FADE -> true;
+                default -> false;
+            };
+        }
+
+        public boolean isPupalOmen() {
+            return switch (this) {
+                case OMEN_SCALE, OMEN_WING, OMEN_SCALE_MOLT, OMEN_WING_MOLT -> true;
                 default -> false;
             };
         }

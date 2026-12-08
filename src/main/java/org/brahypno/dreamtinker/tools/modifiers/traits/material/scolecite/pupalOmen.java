@@ -2,6 +2,7 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.material.scolecite;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -12,8 +13,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.common.DreamtinkerAttributes;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.data.DreamtinkerMaterialIds;
 import org.brahypno.esotericismtinker.utils.MessagesUtil;
 import org.jetbrains.annotations.NotNull;
@@ -56,7 +60,7 @@ public class pupalOmen extends Modifier implements ModifyDamageModifierHook, Pro
 
     @Override
     public float modifyDamageTaken(IToolStackView tool, ModifierEntry modifier, EquipmentContext context, EquipmentSlot slotType, DamageSource source, float amount, boolean isDirectDamage) {
-        if (context.getLevel().isClientSide || !tool.hasTag(TinkerTags.Items.ARMOR))
+        if (!(context.getLevel() instanceof ServerLevel) || !tool.hasTag(TinkerTags.Items.ARMOR))
             return amount;
         ResourceLocation resourceLocation;
         if (source.is(TinkerTags.DamageTypes.MELEE_PROTECTION) || source.is(TinkerTags.DamageTypes.PROJECTILE_PROTECTION)){
@@ -65,21 +69,29 @@ public class pupalOmen extends Modifier implements ModifyDamageModifierHook, Pro
             resourceLocation = TAG_MOTH;
         }
         ModDataNBT data = tool.getPersistentData();
+        int previous = Integer.compare(data.getInt(TAG_SCALE), data.getInt(TAG_MOTH));
         int evolution = (int) (data.getInt(resourceLocation) + Math.floor(amount * 2.0F) + 1);
         data.putInt(resourceLocation, evolution);
+        int scale = data.getInt(TAG_SCALE);
+        int moth = data.getInt(TAG_MOTH);
+        int branch = Integer.compare(scale, moth);
+        int threshold = evolutionThreshold(tool);
+        if (branch != 0 && branch != previous && scale < threshold && moth < threshold){
+            playOmen(context.getEntity(), branch > 0, false);
+        }
         return amount;
     }
 
     @Override
     public void onInventoryTick(IToolStackView tool, ModifierEntry modifier, Level world, LivingEntity holder, int itemSlot, boolean isSelected, boolean isCorrectSlot, ItemStack stack) {
-        if (world.isClientSide)
+        if (!(world instanceof ServerLevel))
             return;
 
         ModDataNBT data = tool.getPersistentData();
         int scale = data.getInt(TAG_SCALE);
         int moth = data.getInt(TAG_MOTH);
         MaterialId id;
-        int threshold = Math.max((tool.getCurrentDurability() + tool.getDamage()) / 2, OmenInSight);
+        int threshold = evolutionThreshold(tool);
         if (scale < threshold && moth < threshold)
             return;
         else if (threshold <= scale){
@@ -108,12 +120,28 @@ public class pupalOmen extends Modifier implements ModifyDamageModifierHook, Pro
         ToolStack toolStack = ToolStack.from(stack);
         toolStack.setMaterials(mats);
         toolStack.updateStack(stack);
+        playOmen(holder, threshold <= scale, true);
         if (holder instanceof Player){
             MessagesUtil.clientChat(
                     Component.translatable(
                                      threshold <= scale ? "modifier.dreamtinker.pupal_omen.success_scale" : "modifier.dreamtinker.pupal_omen.success_wing")
                              .withStyle(this.getDisplayName().getStyle()), false);
         }
+    }
+
+    private int evolutionThreshold(IToolStackView tool) {
+        return Math.max((tool.getCurrentDurability() + tool.getDamage()) / 2, OmenInSight);
+    }
+
+    private static void playOmen(LivingEntity holder, boolean scale, boolean molted) {
+        S2CEntityLink.Style style;
+        if (scale)
+            style = molted ? S2CEntityLink.Style.OMEN_SCALE_MOLT : S2CEntityLink.Style.OMEN_SCALE;
+        else
+            style = molted ? S2CEntityLink.Style.OMEN_WING_MOLT : S2CEntityLink.Style.OMEN_WING;
+        var wearer = S2CEntityLink.Endpoint.of(holder);
+        DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> holder),
+                              new S2CEntityLink(style, List.of(wearer), wearer));
     }
 
     @Override
@@ -132,7 +160,7 @@ public class pupalOmen extends Modifier implements ModifyDamageModifierHook, Pro
         if (tooltipKey.isShiftOrUnknown()){
             int scale = tool.getPersistentData().getInt(TAG_SCALE);
             int moth = tool.getPersistentData().getInt(TAG_MOTH);
-            int threshold = Math.max((tool.getCurrentDurability() + tool.getDamage()) / 2, OmenInSight);
+            int threshold = evolutionThreshold(tool);
             if (0 < moth)
                 tooltip.add(Component.translatable("modifier.dreamtinker.pupal_omen_moth.tooltip", moth, threshold));
             if (0 < scale)
