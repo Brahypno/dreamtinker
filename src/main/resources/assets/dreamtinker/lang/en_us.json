@@ -483,7 +483,7 @@
   "modifier.dreamtinker.solar_away.description": "When on hit, apply knock back based on main hand weapon",
   "modifier.dreamtinker.sunless": "Sunless",
   "modifier.dreamtinker.sunless.flavor": "All deeds are weighed under the corona",
-  "modifier.dreamtinker.sunless.description": "Hostile actions from Daylost bearers are judged; nullified actions leave Corona Scorch",
+  "modifier.dreamtinker.sunless.description": "Hostile actions from Daylost bearers are judged; nullified actions leave Corona Scorch. While Hanging Sun is active in the Overworld, the sun stays at noon.",
   "modifier.dreamtinker.sunless.salvage": "Sunless refuses to disperse",
   "modifier.dreamtinker.death_shredder": "Death Shredder",
   "modifier.dreamtinker.death_shredder.flavor": "ZI-ZI-ZI-",

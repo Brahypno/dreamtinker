@@ -27,6 +27,7 @@ import java.util.List;
 public final class EntityLinkClient {
     private static final int DURATION = 22;
     private static final int SOUL_FLIGHT_TICKS = 14;
+    private static final int CORONA_DURATION = 16;
     private static final List<Link> ACTIVE = new ArrayList<>();
     private static ClientLevel activeLevel;
 
@@ -51,6 +52,8 @@ public final class EntityLinkClient {
                     motes = new Particle[fullDetail ? 4 : 2];
                     spawnSoulFragments(level, source.position());
                 }
+                if (message.style() == S2CEntityLink.Style.SUNLESS)
+                    spawnCoronaEmbers(level, source.position(), message.recipient().position().subtract(source.position()));
                 ACTIVE.add(new Link(source, message.recipient(), message.style(), now, motes));
             }
         }
@@ -78,7 +81,11 @@ public final class EntityLinkClient {
         if (level == null)
             return;
         long now = level.getGameTime();
-        ACTIVE.removeIf(link -> now - link.start >= (link.style == S2CEntityLink.Style.DOOM_RAY ? 15 : DURATION));
+        ACTIVE.removeIf(link -> now - link.start >= switch (link.style) {
+            case DOOM_RAY -> 15;
+            case SUNLESS -> CORONA_DURATION;
+            default -> DURATION;
+        });
         for (Link link : ACTIVE){
             if (link.motes != null)
                 moveSoulMotes(minecraft.particleEngine, level, link, now - link.start);
@@ -114,6 +121,10 @@ public final class EntityLinkClient {
                 continue;
             }
             Vec3 direction = to.subtract(from).normalize();
+            if (link.style == S2CEntityLink.Style.SUNLESS){
+                drawCorona(core, matrix, from, direction, age);
+                continue;
+            }
             Vec3 across = direction.cross(midpoint.normalize()).normalize();
             if (across.lengthSqr() == 0)
                 across = direction.cross(new Vec3(0, 1, 0)).normalize();
@@ -136,6 +147,50 @@ public final class EntityLinkClient {
             }
         }
         buffer.endBatch(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+    }
+
+    private static void drawCorona(VertexConsumer out, Matrix4f matrix, Vec3 origin, Vec3 facing, float age) {
+        Vec3 right = new Vec3(-facing.z, 0, facing.x);
+        float expansion = Mth.clamp(age / 3f, 0, 1);
+        float fracture = Mth.clamp((age - 3f) / (CORONA_DURATION - 3f), 0, 1);
+        int alpha = (int) (245 * (1 - fracture));
+        double radius = 0.41 + expansion * 0.46;
+        for (int shard = 0; shard < 6; shard++){
+            double angle = shard * Math.PI / 3 + 0.19;
+            double spread = 0.21 + (shard % 3) * 0.055;
+            double distance = radius + fracture * (0.24 + (shard % 3) * 0.15);
+            Vec3 center = origin.add(facing.scale(fracture * (0.15 + (shard % 2) * 0.27)));
+            double drift = (shard % 2 == 0 ? 1 : -1) * fracture * 0.22;
+            double start = angle + drift - spread;
+            double end = angle + drift + spread;
+            double tip = angle + drift + spread * 0.38;
+
+            vertex(out, matrix, coronaPoint(center, right, start, distance), 0x8D2A11, alpha);
+            vertex(out, matrix, coronaPoint(center, right, tip, distance + 0.22), 0xF8691C, alpha);
+            vertex(out, matrix, coronaPoint(center, right, end, distance + 0.03), 0xE24215, alpha);
+            vertex(out, matrix, coronaPoint(center, right, tip, distance - 0.105), 0x942010, alpha);
+
+            vertex(out, matrix, coronaPoint(center, right, start, distance), 0xFF9C30, alpha);
+            vertex(out, matrix, coronaPoint(center, right, tip, distance + 0.125), 0xFFE2A0, alpha);
+            vertex(out, matrix, coronaPoint(center, right, end, distance + 0.03), 0xFFAD3B, alpha);
+            vertex(out, matrix, coronaPoint(center, right, tip, distance - 0.012), 0xEB5A1B, alpha);
+        }
+    }
+
+    private static Vec3 coronaPoint(Vec3 center, Vec3 right, double angle, double radius) {
+        return center.add(right.scale(Math.cos(angle) * radius)).add(0, Math.sin(angle) * radius, 0);
+    }
+
+    private static void spawnCoronaEmbers(ClientLevel level, Vec3 origin, Vec3 facing) {
+        Vec3 right = new Vec3(-facing.z, 0, facing.x);
+        for (int ember = 0; ember < 12; ember++){
+            double angle = ember * Math.PI / 6;
+            Vec3 offset = coronaPoint(Vec3.ZERO, right, angle, 0.51);
+            Vec3 point = origin.add(offset);
+            Vec3 speed = offset.scale(0.15 + (ember % 3) * 0.04).add(facing.scale(0.035));
+            level.addParticle(ember % 3 == 0 ? ParticleTypes.SMOKE : ParticleTypes.SMALL_FLAME,
+                              point.x, point.y, point.z, speed.x, speed.y, speed.z);
+        }
     }
 
     private static void drawDoomRay(VertexConsumer consumer, Matrix4f matrix, Vec3 from, Vec3 to, Vec3 across, float age) {

@@ -1,6 +1,7 @@
 package org.brahypno.dreamtinker.common.event;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSetTimePacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -14,6 +15,10 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.*;
 import net.minecraftforge.event.level.LevelEvent;
@@ -22,10 +27,13 @@ import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.changelib.DamageHelper.DamageProbe;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
 import org.brahypno.dreamtinker.common.DreamtinkerEffects;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.dreamtinker.utils.EquippedModifierSnapshot;
 
@@ -43,6 +51,8 @@ public final class DaylostJudgmentEvents {
     private static final int DELAY_TICKS = 10;
     private static final float REDUCED_DAMAGE_FACTOR = 0.50F;
     private static final int HANGING_SUN_THRESHOLD = 100;
+    private static final long DAY_LENGTH = 24000L;
+    private static final long NOON = 6000L;
     private static final float SOLAR_BASE_MULTIPLIER = 0.20F;
     private static final float SOLAR_LEVEL_MULTIPLIER = 0.10F;
     private static final float SOLAR_DAYLOST_MULTIPLIER = 0.10F;
@@ -65,6 +75,7 @@ public final class DaylostJudgmentEvents {
     private static final ThreadLocal<Boolean> REPLAYING_DELAYED_ATTACK = ThreadLocal.withInitial(() -> false);
     private static final Map<ServerLevel, List<DelayedAttack>> DELAYED_ATTACKS = new IdentityHashMap<>();
     private static final Map<UUID, ReducedAttack> REDUCED_ATTACKS = new ConcurrentHashMap<>();
+    private static boolean noonLocked;
 
     private DaylostJudgmentEvents() {}
 
@@ -135,12 +146,12 @@ public final class DaylostJudgmentEvents {
         addCoronaScorch(defender, 1);
 
         if (event.getSource().getDirectEntity() != attacker){
-            event.setCanceled(true);
+            cancelWithCorona(event, attacker);
             return;
         }
 
         if (event.getAmount() <= deniedAttackThreshold(defender, sunlessLevel)){
-            event.setCanceled(true);
+            cancelWithCorona(event, attacker);
             applyDaylostFromSunless(attacker, defender, sunlessLevel);
             return;
         }
@@ -161,10 +172,29 @@ public final class DaylostJudgmentEvents {
                         level.getGameTime() + DELAY_TICKS
                 ));
             }
-            default -> {
-                event.setCanceled(true);
-            }
+            default -> cancelWithCorona(event, attacker);
         }
+    }
+
+    private static void cancelWithCorona(LivingAttackEvent event, LivingEntity attacker) {
+        event.setCanceled(true);
+        LivingEntity defender = event.getEntity();
+        ServerLevel level = (ServerLevel) defender.level();
+        Vec3 towardAttack = attacker.position().subtract(defender.position()).multiply(1, 0, 1);
+        if (event.getSource().getDirectEntity() instanceof Projectile projectile){
+            Vec3 incoming = projectile.getDeltaMovement().multiply(1, 0, 1);
+            if (incoming.lengthSqr() > 1.0E-6D)
+                towardAttack = incoming.reverse();
+        }
+        if (towardAttack.lengthSqr() < 1.0E-6D)
+            towardAttack = Vec3.directionFromRotation(0, defender.getYRot());
+        Vec3 facing = towardAttack.normalize();
+        Vec3 center = new Vec3(defender.getX(), defender.getY(0.62), defender.getZ())
+                .add(facing.scale(defender.getBbWidth() * 0.5 + 0.45));
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(center.x, center.y, center.z, 32, level.dimension())),
+                new S2CEntityLink(S2CEntityLink.Style.SUNLESS, List.of(S2CEntityLink.Endpoint.fixed(center)),
+                                  S2CEntityLink.Endpoint.fixed(center.add(facing))));
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -247,6 +277,30 @@ public final class DaylostJudgmentEvents {
             addCoronaScorch(player, PASSIVE_SCORCH_PER_SECOND);
         }
         applyTargetingDaylost(player, sunlessLevel);
+    }
+
+    @SubscribeEvent
+    public static void holdHangingSun(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !(event.level instanceof ServerLevel level)
+            || !level.dimension().equals(Level.OVERWORLD)){
+            return;
+        }
+
+        boolean active = level.players().stream().anyMatch(player -> player.isAlive()
+                && hasHangingSun(player) && getSunlessLevel(player) > 0);
+        if (active){
+            long dayTime = level.getDayTime();
+            level.setDayTime(dayTime - Math.floorMod(dayTime, DAY_LENGTH) + NOON);
+        }
+        // Override the regular time sync while the sun is held, without changing the world gamerule.
+        if (active != noonLocked || (active && level.getServer().getTickCount() % 20 == 0)){
+            boolean advances = !active && level.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT);
+            var time = new ClientboundSetTimePacket(level.getGameTime(), level.getDayTime(), advances);
+            for (ServerPlayer player : level.players()){
+                player.connection.send(time);
+            }
+        }
+        noonLocked = active;
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -336,6 +390,7 @@ public final class DaylostJudgmentEvents {
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
+        noonLocked = false;
         DELAYED_ATTACKS.clear();
         REDUCED_ATTACKS.clear();
         REPLAYING_DELAYED_ATTACK.remove();

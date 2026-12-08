@@ -14,7 +14,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         PALE_OATH,
         GLACIAL_RIVER,
         SOUL_BLESSING,
-        DOOM_RAY
+        DOOM_RAY,
+        SUNLESS
     }
 
     public record Endpoint(int entityId, Vec3 position) {

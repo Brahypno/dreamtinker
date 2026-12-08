@@ -483,7 +483,7 @@
   "modifier.dreamtinker.solar_away.description": "受击时，对伤害者施加基于主手的击退",
   "modifier.dreamtinker.sunless": "不落日",
   "modifier.dreamtinker.sunless.flavor": "日冕之下，行止受裁",
-  "modifier.dreamtinker.sunless.description": "失昼持有者的敌对行动会接受裁定；被无效化的行动会留下日冕灼痕",
+  "modifier.dreamtinker.sunless.description": "失昼持有者的敌对行动会接受裁定；被无效化的行动会留下日冕灼痕。悬日激活期间，主世界的太阳将定在正午。",
   "modifier.dreamtinker.sunless.salvage": "不落日拒绝消散",
   "modifier.dreamtinker.death_shredder": "死亡绞肉",
   "modifier.dreamtinker.death_shredder.flavor": "滋-滋-",
