@@ -116,6 +116,10 @@ public final class EntityLinkClient {
             if (midpoint.lengthSqr() > 40 * 40 || from.distanceToSqr(to) < 0.01)
                 continue;
             var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+            if (link.style.isMoonPhase()){
+                drawMoonPhase(core, matrix, from, to.subtract(from).normalize(), age, link.style);
+                continue;
+            }
             if (link.motes != null){
                 drawSoulSeal(core, matrix, link.from.position().subtract(camera), age);
                 continue;
@@ -147,6 +151,31 @@ public final class EntityLinkClient {
             }
         }
         buffer.endBatch(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+    }
+
+    private static void drawMoonPhase(VertexConsumer out, Matrix4f matrix, Vec3 origin, Vec3 facing, float age, S2CEntityLink.Style phase) {
+        double progress = age / DURATION;
+        boolean releasing = phase == S2CEntityLink.Style.MOON_RELEASE;
+        boolean fading = phase == S2CEntityLink.Style.MOON_FADE;
+        double radius = fading ? 1.28 - progress * 1.10 : 0.42 + Math.min(1, progress * 2.4) * (releasing ? 1.17 : 0.53);
+        double width = releasing ? 0.24 : 0.13;
+        int alpha = (int) ((releasing ? 245 : 211) * (1 - progress));
+        Vec3 right = new Vec3(-facing.z, 0, facing.x);
+        for (int arc = 0; arc < 2; arc++){
+            double start = -1.22 + arc * Math.PI + (fading ? -0.40 : 0.65) * progress;
+            int innerColor = arc == 0 ? 0x9F75E7 : 0x7553B8;
+            int rimColor = arc == 0 ? 0xF4EBFF : 0xBDCEFF;
+            for (int segment = 0; segment < 16; segment++){
+                double a = start + segment * 0.158;
+                double b = a + 0.158;
+                double widthA = width * Math.sin(segment * Math.PI / 16);
+                double widthB = width * Math.sin((segment + 1) * Math.PI / 16);
+                vertex(out, matrix, coronaPoint(origin, right, a, radius), rimColor, alpha);
+                vertex(out, matrix, coronaPoint(origin, right, a, radius - widthA), innerColor, alpha / 2);
+                vertex(out, matrix, coronaPoint(origin, right, b, radius - widthB), innerColor, alpha / 2);
+                vertex(out, matrix, coronaPoint(origin, right, b, radius), rimColor, alpha);
+            }
+        }
     }
 
     private static void drawCorona(VertexConsumer out, Matrix4f matrix, Vec3 origin, Vec3 facing, float age) {

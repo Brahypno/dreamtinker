@@ -1,5 +1,6 @@
 package org.brahypno.dreamtinker.Entity;
 
+import net.minecraft.core.particles.DustColorTransitionOptions;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -14,12 +15,15 @@ import org.brahypno.changelib.DamageHelper.DamageProbe;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
 import org.brahypno.dreamtinker.tools.modifiers.events.VisionaryDrops;
 import org.jetbrains.annotations.NotNull;
+import org.joml.Vector3f;
 
 import static org.brahypno.dreamtinker.common.DreamtinkerDamageTypes.many_wishes;
 
 public class CrescentSlashProjectile extends AbstractSlashProjectile {
     private static final EntityDataAccessor<Boolean> OVERRIDE_DAMAGE_AND_PIERCE =
             SynchedEntityData.defineId(CrescentSlashProjectile.class, EntityDataSerializers.BOOLEAN);
+    private static final DustColorTransitionOptions MOONLIGHT = new DustColorTransitionOptions(
+            new Vector3f(0.83f, 0.85f, 1f), new Vector3f(0.55f, 0.31f, 0.88f), 0.9f);
 
     public CrescentSlashProjectile(EntityType<? extends CrescentSlashProjectile> type, Level level) {
         super(type, level);
@@ -133,6 +137,19 @@ public class CrescentSlashProjectile extends AbstractSlashProjectile {
         }
 
         return super.doHurt(target, amount);
+    }
+
+    @Override
+    protected void spawnClientParticles() {
+        if (!isOverrideDamageAndPierce())
+            return;
+        Vec3 motion = getDeltaMovement();
+        Vec3 across = new Vec3(-motion.z, 0, motion.x).normalize();
+        Vec3 wake = position().subtract(motion.scale(0.8));
+        for (int mote = -1; mote <= 1; mote++){
+            Vec3 point = wake.add(across.scale(mote * 0.89 + (random.nextDouble() - 0.5) * 0.36));
+            level().addParticle(MOONLIGHT, point.x, point.y, point.z, 0, 0.02, 0);
+        }
     }
 
     @Override

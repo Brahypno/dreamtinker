@@ -13,7 +13,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Entity.CrescentSlashProjectile;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.library.modifiers.EsotericismTinkerHook;
 import org.brahypno.esotericismtinker.library.modifiers.hook.LeftClickHook;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
@@ -24,6 +27,8 @@ import slimeknights.tconstruct.library.modifiers.modules.build.RarityModule;
 import slimeknights.tconstruct.library.module.ModuleHookMap;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import slimeknights.tconstruct.library.tools.nbt.ToolStack;
+
+import java.util.List;
 
 import static org.brahypno.dreamtinker.tools.modifiers.traits.material.desire_gem.VisionaryWishes.COOLDOWN_DURATION;
 
@@ -102,19 +107,18 @@ public class MusouIsshinModifier extends Modifier implements LeftClickHook {
         ItemStack stack = player.getItemBySlot(equipmentSlot);
         if (WishPowerData.updateState(tool, player.serverLevel(), COOLDOWN_DURATION)){
             if (!stack.isEmpty() && stack.is(TinkerTags.Items.MODIFIABLE))
-                VisionaryWishes.updateStack(stack, player, false);
+                VisionaryWishes.endEmpowerment(stack, player);
         }
         if (!WishPowerData.canRelease(tool, player.level()))
             return;
-        if (!stack.isEmpty() && stack.is(TinkerTags.Items.MODIFIABLE))
-            VisionaryWishes.updateStack(stack, player, true);
-        ToolStack ts = ToolStack.from(stack);
 
         LivingEntity target = findTarget(player, SEARCH_RANGE);
-        if (target == null){
+        if (target == null || !stack.is(TinkerTags.Items.MODIFIABLE)){
             return;
         }
 
+        VisionaryWishes.updateStack(stack, player, true);
+        ToolStack ts = ToolStack.from(stack);
         shootCrescent(tool, modifier, player, target);
 
         long boostEnd = player.level().getGameTime()
@@ -123,5 +127,14 @@ public class MusouIsshinModifier extends Modifier implements LeftClickHook {
 
         WishPowerData.consumeAll(ts);
         WishPowerData.setBoostUntil(ts, boostEnd);
+        playMoonPhase(player, S2CEntityLink.Style.MOON_RELEASE);
+    }
+
+    static void playMoonPhase(ServerPlayer player, S2CEntityLink.Style phase) {
+        Vec3 facing = Vec3.directionFromRotation(0, player.getYRot());
+        Vec3 center = player.position().add(0, player.getBbHeight() * 0.65, 0).add(facing.scale(0.56));
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(center.x, center.y, center.z, 32, player.level().dimension())),
+                new S2CEntityLink(phase, List.of(S2CEntityLink.Endpoint.fixed(center)), S2CEntityLink.Endpoint.fixed(center.add(facing))));
     }
 }

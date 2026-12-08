@@ -15,7 +15,17 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         GLACIAL_RIVER,
         SOUL_BLESSING,
         DOOM_RAY,
-        SUNLESS
+        SUNLESS,
+        MOON_READY,
+        MOON_RELEASE,
+        MOON_FADE;
+
+        public boolean isMoonPhase() {
+            return switch (this) {
+                case MOON_READY, MOON_RELEASE, MOON_FADE -> true;
+                default -> false;
+            };
+        }
     }
 
     public record Endpoint(int entityId, Vec3 position) {
