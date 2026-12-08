@@ -92,19 +92,14 @@ public class BrokenOath extends Modifier implements ProjectileHitModifierHook, M
             float pitchOffset = -4.0F + 2.0F * Math.abs(i - (count - 1) * 0.5F);
             Vec3 direction = Vec3.directionFromRotation(player.getXRot() + pitchOffset, player.getYRot() + yawOffset);
 
-            WingSlashProjectile.shootFrom(
+            WingSlashProjectile.shootBrokenOath(
                     world,
                     player,
                     direction,
                     power,
                     maxLife,
                     pierce,
-                    speed,
-                    0xBFD5FF,
-                    230,
-                    1.35F,
-                    0.85F,
-                    18.0F + 6.0F * i
+                    speed
             );
         }
     }
