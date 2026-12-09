@@ -1,6 +1,5 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.material.Serpent_Shift.Cryo;
 
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.LongTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -24,9 +23,12 @@ import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.changelib.DamageHelper.DamageProbe;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.ETHelper;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.mantle.client.TooltipKey;
@@ -47,6 +49,7 @@ import slimeknights.tconstruct.library.tools.helper.ModifierUtil;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import slimeknights.tconstruct.library.tools.stat.ToolStats;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -67,7 +70,7 @@ public class DeathCrossing extends Modifier implements MeleeDamageModifierHook, 
     private static final double CONE_HALF_ANGLE_COS = 0.5D;
 
     private static boolean tryGainCharge(IToolStackView tool, ModifierEntry modifier, Player player) {
-        if (player.level().isClientSide){
+        if (!(player.level() instanceof ServerLevel level)){
             return true;
         }
         Tag cooldown = tool.getPersistentData().get(DeathCrossing.TAG_COOLDOWN_UNTIL);
@@ -80,6 +83,9 @@ public class DeathCrossing extends Modifier implements MeleeDamageModifierHook, 
         }
         setCharge(tool, Mth.clamp(getCharge(tool) + BASE_CHARGE_GAIN + Math.max(0, modifier.getLevel() - 1) * CHARGE_GAIN_PER_LEVEL, 0, maxCharge));
         tool.getPersistentData().put(DeathCrossing.TAG_COOLDOWN_UNTIL, LongTag.valueOf(player.level().getGameTime() + COOLDOWN_TICKS));
+        Vec3 facing = Vec3.directionFromRotation(0, player.getYRot());
+        Vec3 hand = player.position().add(0, player.getBbHeight() * 0.60, 0).add(facing.scale(0.60));
+        playCrossingEffect(level, S2CEntityLink.Style.CROSSING_GATHER, List.of(S2CEntityLink.Endpoint.fixed(hand)), hand.add(facing), 40);
         return true;
     }
 
@@ -113,6 +119,7 @@ public class DeathCrossing extends Modifier implements MeleeDamageModifierHook, 
 
         Entity rootVehicle = user.getRootVehicle();
         AABB box = user.getBoundingBox().inflate(range, 2.0D, range);
+        List<S2CEntityLink.Endpoint> bursts = new ArrayList<>();
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, box, target -> canAffect(user, rootVehicle, target))) {
             Vec3 toTarget = horizontal(target.getEyePosition().subtract(user.getEyePosition()));
             if (toTarget.lengthSqr() <= 0.0D || toTarget.normalize().dot(look) < CONE_HALF_ANGLE_COS){
@@ -121,16 +128,28 @@ public class DeathCrossing extends Modifier implements MeleeDamageModifierHook, 
             if (user.distanceToSqr(target) > range * range){
                 continue;
             }
+            Vec3 burst = target.position().add(0, target.getBbHeight() * 0.82 + 0.32, 0);
+            float healthBefore = target.getHealth();
+            float absorptionBefore = target.getAbsorptionAmount();
+            int frostBefore = target.getTicksFrozen();
             for (int i = 0; i < RELEASE_HITS; i++) {
                 dealPowderSnowDamage(target, source, damage);
             }
             target.setTicksFrozen(Math.min(target.getTicksRequiredToFreeze(), target.getTicksFrozen() + 60 + 10 * modifier.getLevel()));
+            if (target.getHealth() < healthBefore || target.getAbsorptionAmount() < absorptionBefore || target.getTicksFrozen() > frostBefore)
+                bursts.add(S2CEntityLink.Endpoint.fixed(burst));
         }
 
-        level.sendParticles(ParticleTypes.SNOWFLAKE, user.getX(), user.getY(0.5D), user.getZ(), 48 + charge / 2, range * 0.25D, 0.35D,
-                            range * 0.25D, 0.05D);
+        if (!bursts.isEmpty())
+            playCrossingEffect(level, S2CEntityLink.Style.CROSSING_BURST, bursts, user.position(), 32 + range);
         level.playSound(null, user.getX(), user.getY(), user.getZ(), SoundEvents.POWDER_SNOW_BREAK, user.getSoundSource(), 1.1F, 0.7F);
         level.playSound(null, user.getX(), user.getY(), user.getZ(), SoundEvents.GLASS_BREAK, user.getSoundSource(), 0.7F, 1.35F);
+    }
+
+    private static void playCrossingEffect(ServerLevel level, S2CEntityLink.Style style, List<S2CEntityLink.Endpoint> points, Vec3 anchor, double radius) {
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(anchor.x, anchor.y, anchor.z, radius, level.dimension())),
+                new S2CEntityLink(style, points, S2CEntityLink.Endpoint.fixed(anchor)));
     }
 
     private static Vec3 horizontal(Vec3 vec) {

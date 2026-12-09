@@ -57,6 +57,8 @@ public final class EntityLinkClient {
                 }
                 if (message.style() == S2CEntityLink.Style.SUNLESS)
                     spawnCoronaEmbers(level, source.position(), message.recipient().position().subtract(source.position()));
+                if (message.style() == S2CEntityLink.Style.CROSSING_BURST)
+                    CrossingVfx.spawnBurstSnow(level, source.position());
                 ACTIVE.add(new Link(source, message.recipient(), message.style(), now, motes));
             }
         }
@@ -122,10 +124,22 @@ public final class EntityLinkClient {
                 continue;
             }
             Vec3 to = position(level, link.to, partialTick).subtract(camera);
+            if (link.style == S2CEntityLink.Style.CROSSING_BURST){
+                if (from.lengthSqr() <= 40 * 40){
+                    var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+                    Vec3 forward = from.subtract(to).multiply(1, 0, 1).normalize();
+                    CrossingVfx.drawBurst(core, matrix, from, forward, age);
+                }
+                continue;
+            }
             Vec3 midpoint = from.lerp(to, 0.5);
             if (midpoint.lengthSqr() > 40 * 40 || from.distanceToSqr(to) < 0.01)
                 continue;
             var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+            if (link.style == S2CEntityLink.Style.CROSSING_GATHER){
+                CrossingVfx.drawGather(core, matrix, from, to.subtract(from).normalize(), age);
+                continue;
+            }
             if (link.style.isMoonPhase()){
                 drawMoonPhase(core, matrix, from, to.subtract(from).normalize(), age, link.style);
                 continue;
