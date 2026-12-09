@@ -2,7 +2,9 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.material.nigrescence_ant
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -10,7 +12,11 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.MessagesUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -44,6 +50,10 @@ public class EwigeEiderkunft extends Modifier implements ToolDamageModifierHook,
         if (current - tomb_number <= 1){
             nbt.putInt(TAG_TOMB, breaks);
             tool.setDamage(0);
+            if (current > 0 && tomb_number >= current && tool.getDamage() == 0 && !tool.isBroken()
+                && holder != null && holder.level() instanceof ServerLevel level){
+                playRebirth(level, holder, tool);
+            }
             if (holder != null){
                 MessagesUtil.clientChat(Component.literal("13=1").withStyle(this.getDisplayName()
                                                                                 .getStyle()), false);
@@ -60,6 +70,22 @@ public class EwigeEiderkunft extends Modifier implements ToolDamageModifierHook,
             return 0;
         }
         return Math.toIntExact(tomb_number);
+    }
+
+    private static void playRebirth(ServerLevel level, LivingEntity holder, IToolStackView tool) {
+        Vec3 forward = Vec3.directionFromRotation(0, holder.getYRot());
+        Vec3 center = holder.position().add(0, holder.getBbHeight() * 0.54, 0);
+        boolean mainHand = tool.isSameStack(holder.getMainHandItem());
+        if (mainHand || tool.isSameStack(holder.getOffhandItem())){
+            double side = (holder.getMainArm() == HumanoidArm.RIGHT) == mainHand ? 0.36 : -0.36;
+            Vec3 right = new Vec3(-forward.z, 0, forward.x);
+            center = center.add(forward.scale(0.47)).add(right.scale(side));
+        }
+        Vec3 origin = center;
+        var packet = new S2CEntityLink(S2CEntityLink.Style.ETERNAL_RETURN,
+                                       List.of(S2CEntityLink.Endpoint.fixed(origin)), S2CEntityLink.Endpoint.fixed(origin.add(forward)));
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(origin.x, origin.y, origin.z, 32, level.dimension())), packet);
     }
 
     @Override

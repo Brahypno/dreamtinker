@@ -145,6 +145,10 @@ public final class EntityLinkClient {
                 drawDuskClock(core, matrix, from, to.subtract(from).normalize(), age);
                 continue;
             }
+            if (link.style == S2CEntityLink.Style.ETERNAL_RETURN){
+                drawRebirthClock(core, matrix, from, to.subtract(from).normalize(), age);
+                continue;
+            }
             if (link.style.isMoonPhase()){
                 drawMoonPhase(core, matrix, from, to.subtract(from).normalize(), age, link.style);
                 continue;
@@ -279,6 +283,31 @@ public final class EntityLinkClient {
         double minuteHand = -1.19 + Math.min(age, 2) * 0.60 + collapse * 0.33;
         clockQuad(out, matrix, origin, right, minuteHand - 0.055, minuteHand + 0.055, handReach * 0.83, 0, 0xFFF0BA, alpha);
         clockQuad(out, matrix, origin, right, -2.82 - collapse * 0.44, -2.65 - collapse * 0.44, handReach * 0.50, 0, 0xFFD384, alpha);
+    }
+
+    private static void drawRebirthClock(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 facing, float age) {
+        Vec3 right = new Vec3(-facing.z, 0, facing.x);
+        double rewind = Mth.clamp(age / 13.0, 0, 1);
+        double fade = 1 - Mth.clamp((age - 15.0) / 7, 0, 1);
+        int alpha = (int) (255 * fade);
+        double radius = 0.48 + (1 - rewind) * (1 - rewind) * 0.80;
+        double turn = -rewind * Math.PI * 1.5;
+        for (int notch = 0; notch < 12; notch++){
+            double angle = notch * Math.PI / 6 + turn;
+            double split = (1 - rewind) * (notch % 3) * 0.09;
+            Vec3 layer = center.add(facing.scale((notch % 2 == 0 ? 0.25 : -0.25) * (1 - rewind)));
+            double rim = radius + split;
+            clockQuad(out, matrix, layer, right, angle, angle + 0.46, rim + 0.025, rim - 0.105,
+                      0xFFB523, alpha / 2);
+            clockQuad(out, matrix, layer, right, angle, angle + 0.46, rim, rim - 0.075, 0xFFE566, alpha);
+            clockQuad(out, matrix, layer, right, angle, angle + 0.09, rim + 0.065, rim - 0.18,
+                      notch % 3 == 0 ? 0xFFFFE4 : 0xFFEF9C, alpha);
+            double trail = radius + split + 0.14;
+            clockQuad(out, matrix, layer, right, angle + 0.17, angle + 0.44, trail, trail - 0.037,
+                      0xFFC447, (int) (alpha * 0.80 * (1 - rewind)));
+        }
+        clockQuad(out, matrix, center, right, turn - 0.04, turn + 0.05, radius * 0.81, 0, 0xFFFFEB, alpha);
+        clockQuad(out, matrix, center, right, turn * 0.55 + 1.65, turn * 0.55 + 1.80, radius * 0.55, 0, 0xFFF2A6, alpha);
     }
 
     private static void clockQuad(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 right, double start, double end,

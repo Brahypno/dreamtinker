@@ -25,7 +25,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         OMEN_WING_MOLT,
         CROSSING_GATHER,
         CROSSING_BURST,
-        DUSK;
+        DUSK,
+        ETERNAL_RETURN;
 
         public boolean isMoonPhase() {
             return switch (this) {
