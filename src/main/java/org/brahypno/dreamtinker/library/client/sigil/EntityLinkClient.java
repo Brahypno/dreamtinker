@@ -89,6 +89,7 @@ public final class EntityLinkClient {
         ACTIVE.removeIf(link -> now - link.start >= switch (link.style) {
             case DOOM_RAY -> 15;
             case SUNLESS -> CORONA_DURATION;
+            case DUSK -> 17;
             default -> DURATION;
         });
         for (Link link : ACTIVE){
@@ -138,6 +139,10 @@ public final class EntityLinkClient {
             var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
             if (link.style == S2CEntityLink.Style.CROSSING_GATHER){
                 CrossingVfx.drawGather(core, matrix, from, to.subtract(from).normalize(), age);
+                continue;
+            }
+            if (link.style == S2CEntityLink.Style.DUSK){
+                drawDuskClock(core, matrix, from, to.subtract(from).normalize(), age);
                 continue;
             }
             if (link.style.isMoonPhase()){
@@ -244,6 +249,44 @@ public final class EntityLinkClient {
             level.addParticle(ember % 3 == 0 ? ParticleTypes.SMOKE : ParticleTypes.SMALL_FLAME,
                               point.x, point.y, point.z, speed.x, speed.y, speed.z);
         }
+    }
+
+    private static void drawDuskClock(VertexConsumer out, Matrix4f matrix, Vec3 origin, Vec3 facing, float age) {
+        Vec3 right = new Vec3(-facing.z, 0, facing.x);
+        double opening = Mth.clamp(age / 2.0, 0, 1);
+        double collapse = Mth.clamp((age - 6.5) / 10.5, 0, 1);
+        int alpha = (int) (237 * (1 - collapse));
+        if (alpha <= 0)
+            return;
+        double radius = 0.47 + opening * 0.68;
+        for (int mark = 0; mark < 12; mark++){
+            double angle = mark * Math.PI / 6;
+            double spread = collapse * (mark % 3 - 1) * 0.25;
+            double outer = radius + (mark % 3 == 0 ? 0.14 : 0.05) + collapse * (0.36 + (mark % 2) * 0.23);
+            Vec3 center = origin.add(facing.scale(collapse * (mark % 2 == 0 ? 0.31 : -0.24)));
+            double start = angle + spread;
+            double end = start + 0.44 - collapse * 0.25;
+            clockQuad(out, matrix, center, right, start, end, outer, outer - 0.090, 0xE9AC63, alpha);
+            clockQuad(out, matrix, center, right, start - 0.034, start + 0.037, outer + 0.06, outer - 0.20,
+                      mark % 3 == 0 ? 0xFFF2BE : 0xDEA067, alpha);
+            if (age >= 2 && collapse < 0.76){
+                Vec3 trace = origin.subtract(facing.scale(0.25 + collapse * 0.32));
+                clockQuad(out, matrix, trace, right, angle, angle + 0.35, radius * 0.88, radius * 0.88 - 0.055,
+                          0x95505A, alpha / 2);
+            }
+        }
+        double handReach = radius * (1 - collapse);
+        double minuteHand = -1.19 + Math.min(age, 2) * 0.60 + collapse * 0.33;
+        clockQuad(out, matrix, origin, right, minuteHand - 0.055, minuteHand + 0.055, handReach * 0.83, 0, 0xFFF0BA, alpha);
+        clockQuad(out, matrix, origin, right, -2.82 - collapse * 0.44, -2.65 - collapse * 0.44, handReach * 0.50, 0, 0xFFD384, alpha);
+    }
+
+    private static void clockQuad(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 right, double start, double end,
+                                  double outer, double inner, int color, int alpha) {
+        vertex(out, matrix, coronaPoint(center, right, start, outer), color, alpha);
+        vertex(out, matrix, coronaPoint(center, right, start, inner), color, alpha);
+        vertex(out, matrix, coronaPoint(center, right, end, inner), color, alpha);
+        vertex(out, matrix, coronaPoint(center, right, end, outer), color, alpha);
     }
 
     private static void drawDoomRay(VertexConsumer consumer, Matrix4f matrix, Vec3 from, Vec3 to, Vec3 across, float age) {
