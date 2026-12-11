@@ -28,7 +28,15 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         DUSK,
         ETERNAL_RETURN,
         SIGNET_FROST,
-        SIGNET_SOLAR;
+        SIGNET_SOLAR,
+        COLLAPSE_ENTER,
+        COLLAPSE_EXIT,
+        COLLAPSE_FROST,
+        COLLAPSE_FIRE;
+
+        public boolean isCollapseTransition() {
+            return this == COLLAPSE_ENTER || this == COLLAPSE_EXIT;
+        }
 
         public boolean isMoonPhase() {
             return switch (this) {

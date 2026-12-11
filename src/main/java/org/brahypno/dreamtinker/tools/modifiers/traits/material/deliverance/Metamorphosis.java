@@ -19,17 +19,23 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.changelib.DamageHelper.DamageProbe;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.esotericismtinker.library.modifiers.EsotericismTinkerHook;
 import org.brahypno.esotericismtinker.library.modifiers.hook.LivingHealHealHook;
 import org.jetbrains.annotations.NotNull;
+import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
 import slimeknights.tconstruct.library.modifiers.hook.armor.DamageBlockModifierHook;
+import slimeknights.tconstruct.library.modifiers.hook.armor.EquipmentChangeModifierHook;
 import slimeknights.tconstruct.library.modifiers.hook.armor.ModifyDamageModifierHook;
 import slimeknights.tconstruct.library.modifiers.hook.armor.OnAttackedModifierHook;
 import slimeknights.tconstruct.library.modifiers.hook.behavior.AttributesModifierHook;
@@ -39,19 +45,24 @@ import slimeknights.tconstruct.library.modifiers.hook.interaction.InventoryTickM
 import slimeknights.tconstruct.library.modifiers.modules.technical.SlotInChargeModule;
 import slimeknights.tconstruct.library.module.ModuleHookMap;
 import slimeknights.tconstruct.library.tools.capability.TinkerDataCapability;
+import slimeknights.tconstruct.library.tools.context.EquipmentChangeContext;
 import slimeknights.tconstruct.library.tools.context.EquipmentContext;
 import slimeknights.tconstruct.library.tools.nbt.IToolContext;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
+import slimeknights.tconstruct.library.tools.nbt.ToolStack;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 
 public class Metamorphosis extends Modifier implements DamageDealtModifierHook, AttributesModifierHook, InventoryTickModifierHook,
-        DamageBlockModifierHook, OnAttackedModifierHook, ModifyDamageModifierHook, ModifierTraitHook, LivingHealHealHook {
+        DamageBlockModifierHook, OnAttackedModifierHook, ModifyDamageModifierHook, ModifierTraitHook, LivingHealHealHook,
+        EquipmentChangeModifierHook {
     private static final ThreadLocal<Boolean> DAMAGE_DEALT_IN_PROGRESS = ThreadLocal.withInitial(() -> false);
     private static final TinkerDataCapability.TinkerDataKey<SlotInChargeModule.SlotInCharge> SLOT_KEY =
             TinkerDataCapability.TinkerDataKey.of(Dreamtinker.getLocation("metamorphosis"));
     private static final ResourceLocation COLLAPSED = Dreamtinker.getLocation("metamorphosis_collapsed");
+    private static final String COLLAPSE_VISUAL = Dreamtinker.getLocation("metamorphosis_visual").toString();
     private static final ResourceLocation SUNLESS_TRAIT = Dreamtinker.getLocation("metamorphosis_sunless_trait");
     private static final String FROST_FIELD_TICK = Dreamtinker.getLocation("metamorphosis_frost_field_tick").toString();
     private static final String SUNLESS_ENTRY_COUNT = Dreamtinker.getLocation("metamorphosis_sunless_entry_count").toString();
@@ -114,11 +125,10 @@ public class Metamorphosis extends Modifier implements DamageDealtModifierHook, 
             }
             dealExtraDamage(target, freezeSource, Math.max(1.0F, damage));
         }
-        serverLevel.sendParticles(ParticleTypes.SNOWFLAKE, center.getX(), center.getY(0.5D), center.getZ(), 32, radius * 0.25D, 0.25D,
-                                  radius * 0.25D, 0.03D);
+        playField(serverLevel, center, box, S2CEntityLink.Style.COLLAPSE_FROST);
         serverLevel.playSound(null, center.getX(), center.getY(), center.getZ(), SoundEvents.GLASS_BREAK, center.getSoundSource(), 0.7F, 1.4F);
-        serverLevel.sendParticles(ParticleTypes.SNOWFLAKE, center.getX(), center.getY(0.5D), center.getZ(), 64,
-                                  radius * 0.35D, 0.25D, radius * 0.35D, 0.02D);
+        serverLevel.sendParticles(ParticleTypes.SNOWFLAKE, center.getX(), center.getY(0.35D), center.getZ(), 18,
+                                  radius * 0.28D, 0.22D, radius * 0.28D, 0.025D);
         serverLevel.playSound(null, center.getX(), center.getY(), center.getZ(), SoundEvents.POWDER_SNOW_STEP, center.getSoundSource(), 1.2F, 0.7F);
     }
 
@@ -133,8 +143,64 @@ public class Metamorphosis extends Modifier implements DamageDealtModifierHook, 
             target.setSecondsOnFire(3);
             dealExtraDamage(target, fireSource, damage);
         }
-        serverLevel.sendParticles(ParticleTypes.FLAME, center.getX(), center.getY(0.5D), center.getZ(), 24, radius * 0.2D, 0.25D, radius * 0.2D, 0.05D);
+        playField(serverLevel, center, box, S2CEntityLink.Style.COLLAPSE_FIRE);
+        serverLevel.sendParticles(ParticleTypes.SMALL_FLAME, center.getX(), center.getY(0.35D), center.getZ(), 15,
+                                  radius * 0.25D, 0.22D, radius * 0.25D, 0.045D);
         serverLevel.playSound(null, center.getX(), center.getY(), center.getZ(), SoundEvents.FIRECHARGE_USE, center.getSoundSource(), 0.8F, 1.2F);
+    }
+
+    private static void playField(ServerLevel level, LivingEntity center, AABB box, S2CEntityLink.Style style) {
+        Vec3 origin = new Vec3(box.getCenter().x, center.getY() + 0.055, box.getCenter().z);
+        Vec3 corner = new Vec3(box.maxX, origin.y, box.maxZ);
+        sendVisual(level, style, S2CEntityLink.Endpoint.fixed(origin), S2CEntityLink.Endpoint.fixed(corner));
+    }
+
+    private static void sendVisual(ServerLevel level, S2CEntityLink.Style style, S2CEntityLink.Endpoint from,
+                                   S2CEntityLink.Endpoint to) {
+        Vec3 point = from.position();
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(point.x, point.y, point.z, 48, level.dimension())),
+                new S2CEntityLink(style, List.of(from), to));
+    }
+
+    private void syncCollapseVisual(ServerLevel level, LivingEntity holder, boolean active) {
+        var data = holder.getPersistentData();
+        if (active == data.getBoolean(COLLAPSE_VISUAL))
+            return;
+        if (active)
+            data.putBoolean(COLLAPSE_VISUAL, true);
+        else
+            data.remove(COLLAPSE_VISUAL);
+        var endpoint = S2CEntityLink.Endpoint.of(holder);
+        sendVisual(level, active ? S2CEntityLink.Style.COLLAPSE_ENTER : S2CEntityLink.Style.COLLAPSE_EXIT, endpoint, endpoint);
+    }
+
+    private boolean hasCollapsedArmor(LivingEntity holder, EquipmentSlot excludedSlot) {
+        for (EquipmentSlot slot : EquipmentSlot.values()){
+            if (slot.getType() == EquipmentSlot.Type.ARMOR && slot != excludedSlot){
+                ItemStack stack = holder.getItemBySlot(slot);
+                if (stack.is(TinkerTags.Items.ARMOR) && grantsCollapse(ToolStack.from(stack), holder))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean grantsCollapse(IToolStackView tool, LivingEntity holder) {
+        if (tool == null || tool.isBroken())
+            return false;
+        int level = tool.getModifierLevel(getId());
+        return level > 0 && isCollapsed(holder, level);
+    }
+
+    @Override
+    public void onUnequip(IToolStackView tool, ModifierEntry modifier, EquipmentChangeContext context) {
+        LivingEntity holder = context.getEntity();
+        if (context.getChangedSlot().getType() == EquipmentSlot.Type.ARMOR && holder.level() instanceof ServerLevel level
+            && holder.getPersistentData().getBoolean(COLLAPSE_VISUAL)
+            && !grantsCollapse(context.getReplacementTool(), holder) && !hasCollapsedArmor(holder, context.getChangedSlot())){
+            syncCollapseVisual(level, holder, false);
+        }
     }
 
     private static void dealExtraDamage(LivingEntity target, DamageSource source, float amount) {
@@ -154,7 +220,8 @@ public class Metamorphosis extends Modifier implements DamageDealtModifierHook, 
     protected void registerHooks(ModuleHookMap.@NotNull Builder hookBuilder) {
         hookBuilder.addModule(new SlotInChargeModule(SLOT_KEY));
         hookBuilder.addHook(this, ModifierHooks.DAMAGE_DEALT, ModifierHooks.ATTRIBUTES, ModifierHooks.INVENTORY_TICK, ModifierHooks.DAMAGE_BLOCK,
-                            ModifierHooks.ON_ATTACKED, ModifierHooks.MODIFY_HURT, ModifierHooks.MODIFIER_TRAITS, EsotericismTinkerHook.HEAL);
+                            ModifierHooks.ON_ATTACKED, ModifierHooks.MODIFY_HURT, ModifierHooks.MODIFIER_TRAITS,
+                            ModifierHooks.EQUIPMENT_CHANGE, EsotericismTinkerHook.HEAL);
         super.registerHooks(hookBuilder);
     }
 
@@ -232,10 +299,18 @@ public class Metamorphosis extends Modifier implements DamageDealtModifierHook, 
 
     @Override
     public void onInventoryTick(IToolStackView tool, ModifierEntry modifier, Level world, LivingEntity holder, int itemSlot, boolean isSelected, boolean isCorrectSlot, ItemStack stack) {
-        if (world.isClientSide)
+        if (!(world instanceof ServerLevel serverLevel))
             return;
         boolean collapsed = isCorrectSlot && isCollapsed(holder, modifier);
         tool.getPersistentData().putBoolean(COLLAPSED, collapsed);
+        if (isCorrectSlot && stack.is(TinkerTags.Items.ARMOR)){
+            boolean hasVisual = holder.getPersistentData().getBoolean(COLLAPSE_VISUAL);
+            if (collapsed && !tool.isBroken()){
+                syncCollapseVisual(serverLevel, holder, true);
+            } else if (hasVisual && !hasCollapsedArmor(holder, null)){
+                syncCollapseVisual(serverLevel, holder, false);
+            }
+        }
 
         if (holder.getHealth() >= holder.getMaxHealth()){
             holder.getPersistentData().remove(SUNLESS_ENTRY_COUNT);

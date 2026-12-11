@@ -47,6 +47,8 @@ public final class EntityLinkClient {
             if (!alreadyPlaying){
                 if (message.style().isPupalOmen())
                     ACTIVE.removeIf(link -> link.style.isPupalOmen() && sameEndpoint(link.from, source));
+                if (message.style().isCollapseTransition())
+                    ACTIVE.removeIf(link -> link.style.isCollapseTransition() && sameEndpoint(link.from, source));
                 Particle[] motes = null;
                 if (message.style() == S2CEntityLink.Style.SOUL_BLESSING){
                     Minecraft minecraft = Minecraft.getInstance();
@@ -118,6 +120,21 @@ public final class EntityLinkClient {
             if (age < 0 || age >= DURATION)
                 continue;
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
+            if (link.style.isCollapseTransition()){
+                if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer && wearer.isAlive()){
+                    MetamorphosisVfx.renderBody(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix,
+                                               from, wearer, partialTick, age, link.style == S2CEntityLink.Style.COLLAPSE_ENTER);
+                }
+                continue;
+            }
+            if (link.style == S2CEntityLink.Style.COLLAPSE_FROST || link.style == S2CEntityLink.Style.COLLAPSE_FIRE){
+                if (from.lengthSqr() <= 40 * 40){
+                    MetamorphosisVfx.renderField(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from,
+                                                link.to.position().subtract(link.from.position()), age,
+                                                link.style == S2CEntityLink.Style.COLLAPSE_FROST);
+                }
+                continue;
+            }
             if (link.style.isPupalOmen()){
                 if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer && wearer.isAlive()){
                     var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
