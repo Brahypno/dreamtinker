@@ -120,6 +120,13 @@ public final class EntityLinkClient {
             if (age < 0 || age >= DURATION)
                 continue;
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
+            if (link.style == S2CEntityLink.Style.OBOL_EXECUTION){
+                if (from.lengthSqr() <= 40 * 40){
+                    Vec3 facing = link.to.position().subtract(link.from.position()).normalize();
+                    ObolVfx.render(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from, facing, age);
+                }
+                continue;
+            }
             if (link.style.isCollapseTransition()){
                 if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer && wearer.isAlive()){
                     MetamorphosisVfx.renderBody(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix,

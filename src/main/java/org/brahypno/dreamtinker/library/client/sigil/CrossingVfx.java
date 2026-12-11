@@ -8,6 +8,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 
 final class CrossingVfx {
+    private static final int[] ICE_FACETS = {0x819ED9, 0xD8F7FC, 0x7466B8, 0x405287};
     private CrossingVfx() {}
 
     static void drawGather(VertexConsumer out, Matrix4f matrix, Vec3 hand, Vec3 forward, float age) {
@@ -81,16 +82,21 @@ final class CrossingVfx {
 
     private static void crystal(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 axis, Vec3 across, Vec3 depth,
                                 double length, double width, int alpha) {
+        crystal(out, matrix, center, axis, across, depth, length, width, alpha, ICE_FACETS);
+    }
+
+    static void crystal(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 axis, Vec3 across, Vec3 depth,
+                        double length, double width, int alpha, int[] facets) {
         Vec3 tip = center.add(axis.scale(length));
         Vec3 heel = center.subtract(axis.scale(length * 0.48));
         Vec3 left = center.add(across.scale(width));
         Vec3 right = center.subtract(across.scale(width));
         Vec3 ridge = center.add(depth.scale(width * 0.71));
         Vec3 back = center.subtract(depth.scale(width * 0.71));
-        quad(out, matrix, heel, left, tip, ridge, 0x819ED9, alpha);
-        quad(out, matrix, heel, ridge, tip, right, 0xD8F7FC, alpha);
-        quad(out, matrix, heel, right, tip, back, 0x7466B8, alpha);
-        quad(out, matrix, heel, back, tip, left, 0x405287, alpha);
+        quad(out, matrix, heel, left, tip, ridge, facets[0], alpha);
+        quad(out, matrix, heel, ridge, tip, right, facets[1], alpha);
+        quad(out, matrix, heel, right, tip, back, facets[2], alpha);
+        quad(out, matrix, heel, back, tip, left, facets[3], alpha);
     }
 
     private static void quad(VertexConsumer out, Matrix4f matrix, Vec3 a, Vec3 b, Vec3 c, Vec3 d, int rgb, int alpha) {

@@ -32,7 +32,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         COLLAPSE_ENTER,
         COLLAPSE_EXIT,
         COLLAPSE_FROST,
-        COLLAPSE_FIRE;
+        COLLAPSE_FIRE,
+        OBOL_EXECUTION;
 
         public boolean isCollapseTransition() {
             return this == COLLAPSE_ENTER || this == COLLAPSE_EXIT;
