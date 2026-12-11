@@ -1,6 +1,7 @@
 package org.brahypno.dreamtinker.Entity;
 
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -29,7 +30,7 @@ public class SlashOrbitEntity extends Entity {
     private static final EntityDataAccessor<Float> THICKNESS = SynchedEntityData.defineId(SlashOrbitEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> LIFE_TICKS = SynchedEntityData.defineId(SlashOrbitEntity.class, EntityDataSerializers.INT);
 
-    public enum GradMode {SOLID, ANGULAR, RADIAL, LENGTH, TIME_RAINBOW}
+    public enum GradMode {SOLID, ANGULAR, RADIAL, LENGTH, TIME_RAINBOW, SKY_FIRE}
 
     private static final EntityDataAccessor<Float> OMEGA = SynchedEntityData.defineId(SlashOrbitEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Integer> BLADES = SynchedEntityData.defineId(SlashOrbitEntity.class, EntityDataSerializers.INT);
@@ -127,7 +128,10 @@ public class SlashOrbitEntity extends Entity {
 
         super.tick();
 
-        if (!level().isClientSide){
+        if (level().isClientSide){
+            if (gradMode() == GradMode.SKY_FIRE)
+                shedSkyFireSparks();
+        } else {
             if (moveMode() == MoveMode.FOLLOW_OWNER)
                 tickFollowOwner();
             else
@@ -135,6 +139,21 @@ public class SlashOrbitEntity extends Entity {
 
             if (damage > 0f)
                 doHits();
+        }
+    }
+
+    private void shedSkyFireSparks() {
+        for (int spark = 0; spark < 2; spark++){
+            int blade = (tickCount * 3 + spark * 2) % blades();
+            double angle = omega() * tickCount + TWO_PI * blade / blades()
+                           - Math.copySign(Math.toRadians(bladeHalfAngle()) * random.nextDouble(), omega());
+            double x = Math.cos(angle);
+            double z = Math.sin(angle);
+            double distance = radius() + (random.nextDouble() - 0.5) * thickness();
+            double drift = Math.copySign(0.10, omega());
+            level().addParticle(ParticleTypes.SMALL_FLAME,
+                                getX() + x * distance, getY() + 0.04, getZ() + z * distance,
+                                -z * drift, 0.06 + random.nextDouble() * 0.05, x * drift);
         }
     }
 

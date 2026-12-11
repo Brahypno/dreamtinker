@@ -90,6 +90,7 @@ public final class EntityLinkClient {
             case DOOM_RAY -> 15;
             case SUNLESS -> CORONA_DURATION;
             case DUSK -> 17;
+            case SIGNET_FROST, SIGNET_SOLAR -> 16;
             default -> DURATION;
         });
         for (Link link : ACTIVE){
@@ -125,6 +126,15 @@ public final class EntityLinkClient {
                 continue;
             }
             Vec3 to = position(level, link.to, partialTick).subtract(camera);
+            if (link.style == S2CEntityLink.Style.SIGNET_FROST || link.style == S2CEntityLink.Style.SIGNET_SOLAR){
+                if (from.lengthSqr() <= 40 * 40){
+                    Entity target = level.getEntity(link.from.entityId());
+                    Vec3 facing = link.to.position().subtract(link.from.position()).normalize();
+                    var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
+                    SignetVfx.render(core, matrix, from, facing, target, age, link.style);
+                }
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.CROSSING_BURST){
                 if (from.lengthSqr() <= 40 * 40){
                     var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);

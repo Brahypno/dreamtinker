@@ -15,6 +15,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.Entity.SlashOrbitEntity;
+import org.brahypno.dreamtinker.library.client.DTRenderTypes;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -95,6 +96,11 @@ public class SlashOrbitRenderer extends EntityRenderer<SlashOrbitEntity> {
         if (age >= life){
             return;
         }
+        SlashOrbitEntity.GradMode mode = entity.gradMode();
+        if (mode == SlashOrbitEntity.GradMode.SKY_FIRE){
+            renderSkyFire(entity, age, poseStack.last().pose(), bufferSource.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE));
+            return;
+        }
 
         float fade = Mth.clamp((1f - age / life) * DENSITY, MIN_ALPHA, 1f);
         float radius = entity.radius();
@@ -105,7 +111,6 @@ public class SlashOrbitRenderer extends EntityRenderer<SlashOrbitEntity> {
 
         prepareColorMixer(entity.colorA(), entity.colorB(), entity.useHSV());
 
-        SlashOrbitEntity.GradMode mode = entity.gradMode();
         float hueRoll = entity.hueShiftSpd() * age;
         if (mode == SlashOrbitEntity.GradMode.ANGULAR || mode == SlashOrbitEntity.GradMode.LENGTH
             || mode == SlashOrbitEntity.GradMode.RADIAL){
@@ -142,6 +147,57 @@ public class SlashOrbitRenderer extends EntityRenderer<SlashOrbitEntity> {
         }
 
         poseStack.popPose();
+    }
+
+    private static void renderSkyFire(SlashOrbitEntity entity, float age, Matrix4f pose, VertexConsumer out) {
+        int count = entity.blades();
+        double halfAngle = Math.toRadians(entity.bladeHalfAngle());
+        double rotation = entity.omega() * age;
+        double sign = Math.copySign(1, entity.omega());
+        float radius = entity.radius();
+        float halfWidth = Math.max(0.05F, entity.thickness() * 0.5F);
+        float height = 0.41F * Mth.clampedLerp(0.45F, 1, age / 2);
+        int alpha = (int) (255 * Mth.clamp((entity.life() - age) / 3, 0, 1));
+        for (int blade = 0; blade < count; blade++){
+            double center = rotation + blade * (2 * Math.PI / count);
+            for (int step = 0; step < 10; step++){
+                float a = step / 10.0F;
+                float b = (step + 1) / 10.0F;
+                double start = center + sign * halfAngle * (2 * a - 1);
+                double end = center + sign * halfAngle * (2 * b - 1);
+                float taperA = Mth.sin(a * Mth.PI);
+                float taperB = Mth.sin(b * Mth.PI);
+                float outerA = radius + halfWidth * taperA;
+                float outerB = radius + halfWidth * taperB;
+                float innerA = radius - halfWidth * taperA;
+                float innerB = radius - halfWidth * taperB;
+                float riseA = height * taperA * a;
+                float riseB = height * taperB * b;
+                skyRibbon(out, pose, start, end, outerA, outerB, innerA, innerB, riseA, riseB, 0.14F,
+                          entity.colorB(), alpha * 7 / 8);
+                skyRibbon(out, pose, start, end, outerA, outerB, outerA - 0.085F * taperA, outerB - 0.085F * taperB,
+                          riseA, riseB, 0.055F, 0xB35647, alpha);
+                skyRibbon(out, pose, start, end, outerA, outerB, outerA - 0.023F * taperA, outerB - 0.023F * taperB,
+                          riseA + 0.012F, riseB + 0.012F, 0.021F, entity.colorA(), alpha);
+                if (step >= 3 && step <= 7){
+                    skyRibbon(out, pose, start, end, innerA + 0.08F, innerB + 0.08F, innerA, innerB,
+                              -riseA * 0.52F, -riseB * 0.52F, 0.01F, 0xCA7E72, alpha * 2 / 3);
+                }
+            }
+        }
+    }
+
+    private static void skyRibbon(VertexConsumer out, Matrix4f pose, double start, double end, float outerA, float outerB,
+                                  float innerA, float innerB, float yA, float yB, float drop, int color, int alpha) {
+        skyVertex(out, pose, start, outerA, yA, color, alpha);
+        skyVertex(out, pose, end, outerB, yB, color, alpha);
+        skyVertex(out, pose, end, innerB, yB - drop, color, alpha);
+        skyVertex(out, pose, start, innerA, yA - drop, color, alpha);
+    }
+
+    private static void skyVertex(VertexConsumer out, Matrix4f pose, double angle, float radius, float y, int color, int alpha) {
+        out.vertex(pose, (float) (Math.cos(angle) * radius), y, (float) (Math.sin(angle) * radius))
+           .color(color >> 16 & 255, color >> 8 & 255, color & 255, alpha).endVertex();
     }
 
     private static int getLayerCount(float radius, float thickness, int maxLayers) {

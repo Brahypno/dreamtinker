@@ -1,7 +1,6 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.material.deliverance;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -16,10 +15,13 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.changelib.DamageHelper.DamageProbe;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.Entity.SlashOrbitEntity;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.ETHelper;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.jetbrains.annotations.NotNull;
@@ -62,7 +64,7 @@ public class Signet extends Modifier implements MeleeHitModifierHook, MonsterMel
         SlashOrbitEntity slash = SlashOrbitEntity.projectile(level, attacker, slashOrigin,
                                                              slashDirection.scale(SKY_FIRE_SLASH_SPEED),
                                                              radius, 12, 0.85F, 8, slashDamage, 0.95F, 18.0F, false);
-        slash.setGradient(0xFFFF6A00, 0xFFFFD266, SlashOrbitEntity.GradMode.ANGULAR, true).setHueShift(0.015F);
+        slash.setGradient(0xFFFFDE9C, 0xFF2C1832, SlashOrbitEntity.GradMode.SKY_FIRE, false);
         level.addFreshEntity(slash);
 
         DamageSource fireSource = DreamtinkerDamageTypes.source(level.registryAccess(), DamageTypes.IN_FIRE, null, attacker);
@@ -74,7 +76,6 @@ public class Signet extends Modifier implements MeleeHitModifierHook, MonsterMel
             dealExtraDamage(target, fireSource, slashDamage);
         }
 
-        level.sendParticles(ParticleTypes.FLAME, attacker.getX(), attacker.getY(0.5D), attacker.getZ(), 48, radius * 0.35D, 0.35D, radius * 0.35D, 0.08D);
         level.playSound(null, attacker.getX(), attacker.getY(), attacker.getZ(), SoundEvents.PLAYER_ATTACK_SWEEP, attacker.getSoundSource(), 1.2F, 0.75F);
         level.playSound(null, attacker.getX(), attacker.getY(), attacker.getZ(), SoundEvents.FIRECHARGE_USE, attacker.getSoundSource(), 1.0F, 0.9F);
 
@@ -178,10 +179,29 @@ public class Signet extends Modifier implements MeleeHitModifierHook, MonsterMel
                                                               context.makeDamageSource());
         float extraDamage = Math.max(7.7F, damageBasis * (7.7F + 0.7F * modifier.getLevel()));
 
+        float previousHealth = target.getHealth();
+        float previousAbsorption = target.getAbsorptionAmount();
+        int previousFrost = target.getTicksFrozen();
         dealExtraDamage(target, source, extraDamage);
         if (highHealth){
             target.setTicksFrozen(Math.min(target.getTicksRequiredToFreeze(), target.getTicksFrozen() + 60 + 20 * modifier.getLevel()));
         }
+        if (context.getLevel() instanceof ServerLevel level && (target.getHealth() < previousHealth
+            || target.getAbsorptionAmount() < previousAbsorption || target.getTicksFrozen() > previousFrost)){
+            playImpact(level, context.getAttacker(), target, highHealth);
+        }
+    }
+
+    private static void playImpact(ServerLevel level, LivingEntity attacker, LivingEntity target, boolean frost) {
+        var anchor = S2CEntityLink.Endpoint.of(target);
+        Vec3 center = anchor.position();
+        Vec3 towardAttacker = attacker.position().subtract(center).multiply(1, 0, 1).normalize();
+        if (towardAttacker.lengthSqr() == 0)
+            towardAttacker = Vec3.directionFromRotation(0, attacker.getYRot() + 180);
+        var packet = new S2CEntityLink(frost ? S2CEntityLink.Style.SIGNET_FROST : S2CEntityLink.Style.SIGNET_SOLAR,
+                                       List.of(anchor), S2CEntityLink.Endpoint.fixed(center.add(towardAttacker)));
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(center.x, center.y, center.z, 32, level.dimension())), packet);
     }
 
     @Override
