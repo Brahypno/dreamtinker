@@ -11,7 +11,8 @@
     "GeneralCompat.ExtraSCYTHEModifier"
   ],
   "client": [
-    "client.NarcissusHandRendererMixin"
+    "client.NarcissusHandRendererMixin",
+    "client.WolfItemRendererMixin"
   ],
   "injectors": {
     "defaultRequire": 1

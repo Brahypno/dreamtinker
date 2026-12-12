@@ -9,7 +9,11 @@ import org.brahypno.dreamtinker.library.client.sigil.EntityLinkClient;
 import java.util.List;
 import java.util.function.Supplier;
 
-public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipient) {
+public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipient, int inventorySlot) {
+    public S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipient) {
+        this(style, sources, recipient, -1);
+    }
+
     public enum Style {
         PALE_OATH,
         GLACIAL_RIVER,
@@ -42,7 +46,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         SAW_OVERHEAT,
         ANNIHILATOR_SUPERNOVA,
         ANNIHILATION_BURST,
-        MONSTROUS_SHOCK;
+        MONSTROUS_SHOCK,
+        WOLF_MATERIAL_CHANGE;
 
         public boolean isRainbow() {
             return this == RAINBOW_BLOCK || this == RAINBOW_SETTLE;
@@ -92,10 +97,16 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         buffer.writeEnum(message.style);
         buffer.writeCollection(message.sources, (output, source) -> source.write(output));
         message.recipient.write(buffer);
+        if (message.style == Style.WOLF_MATERIAL_CHANGE)
+            buffer.writeVarInt(message.inventorySlot);
     }
 
     public static S2CEntityLink decode(FriendlyByteBuf buffer) {
-        return new S2CEntityLink(buffer.readEnum(Style.class), buffer.readList(Endpoint::read), Endpoint.read(buffer));
+        Style style = buffer.readEnum(Style.class);
+        List<Endpoint> sources = buffer.readList(Endpoint::read);
+        Endpoint recipient = Endpoint.read(buffer);
+        int inventorySlot = style == Style.WOLF_MATERIAL_CHANGE ? buffer.readVarInt() : -1;
+        return new S2CEntityLink(style, sources, recipient, inventorySlot);
     }
 
     public static void handle(S2CEntityLink message, Supplier<NetworkEvent.Context> contextSupplier) {

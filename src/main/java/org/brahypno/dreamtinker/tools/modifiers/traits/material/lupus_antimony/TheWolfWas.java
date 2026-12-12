@@ -2,6 +2,7 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.material.lupus_antimony;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -9,7 +10,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.jetbrains.annotations.NotNull;
@@ -140,13 +144,20 @@ public class TheWolfWas extends Modifier implements InventoryTickModifierHook, T
             return;
         nbt.putInt(TAG_WOLF, count - TheWolfWasDamage.get());
 
-        // 7. 使用 replaceMaterial 生成新的 MaterialNBT
         MaterialNBT newMats = mats.replaceMaterial(slot, choice);
-        //System.out.println(newMats);
-
-        // 8. 直接在 ToolStack 上设置并保存
         ToolStack toolstack = ToolStack.from(stack);
         toolstack.setMaterials(newMats);
         toolstack.updateStack(stack);
+        if (holder instanceof ServerPlayer player && !original.sameVariant(toolstack.getMaterials().get(slot).getVariant())){
+            var inventory = player.getInventory();
+            for (int index = 0; index < inventory.getContainerSize(); index++){
+                if (inventory.getItem(index) == stack){
+                    var message = new S2CEntityLink(S2CEntityLink.Style.WOLF_MATERIAL_CHANGE, List.of(),
+                                                    S2CEntityLink.Endpoint.of(player), index);
+                    DNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), message);
+                    break;
+                }
+            }
+        }
     }
 }

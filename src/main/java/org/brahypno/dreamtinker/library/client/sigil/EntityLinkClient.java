@@ -20,6 +20,7 @@ import net.minecraftforge.fml.common.Mod;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.library.client.DTRenderTypes;
 import org.brahypno.dreamtinker.library.client.DeathShredderVfx;
+import org.brahypno.dreamtinker.library.client.WolfMaterialChangeVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilatorArmorVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilationBurstVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.MonstrousShockVisuals;
@@ -44,6 +45,10 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.WOLF_MATERIAL_CHANGE){
+            WolfMaterialChangeVisuals.play(message.recipient().entityId(), message.inventorySlot());
+            return;
+        }
         if (message.style() == S2CEntityLink.Style.ANNIHILATION_BURST){
             AnnihilationBurstVisuals.play(level, message);
             return;
