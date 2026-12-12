@@ -1,7 +1,5 @@
 package org.brahypno.dreamtinker.tools.modifiers.tools.chain_saw_blade;
 
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.particles.SimpleParticleType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -27,8 +25,11 @@ import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.common.TierSortingRegistry;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidType;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.common.DreamtinkerSounds;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.ETHelper;
 import org.brahypno.esotericismtinker.utils.MessagesUtil;
 import org.jetbrains.annotations.NotNull;
@@ -61,6 +62,7 @@ import slimeknights.tconstruct.library.tools.stat.ToolStats;
 import slimeknights.tconstruct.shared.TinkerEffects;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -79,6 +81,7 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
     private final List<Tier> tiers;
 
     private static final ResourceLocation TAG_MOD = Dreamtinker.getLocation("working_mode");
+    private static final String LAST_CUT_EFFECT = Dreamtinker.getLocation("chainsaw_cut_effect").toString();
     private final ResourceLocation TAG_FUEL_DURATION = Dreamtinker.getLocation("fuel_duration");
     private final ResourceLocation TAG_FUEL_RATE = Dreamtinker.getLocation("fuel_rate");
     private final ResourceLocation TAG_FUEL_TEMPERATURE = Dreamtinker.getLocation("fuel_temperature");
@@ -133,11 +136,14 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
      */
     private FuelState prepareFuel(IToolStackView tool, int requestedUnits) {
         ModDataNBT data = tool.getPersistentData();
-        FluidStack fluid = TANK_HELPER.getFluid(tool);
-        MeltingFuel recipe = fluid.isEmpty() ? null : findRecipe(fluid.getFluid());
         int duration = Math.max(0, data.getInt(TAG_FUEL_DURATION));
         int rate = data.getInt(TAG_FUEL_RATE);
         int temperature = data.getInt(TAG_FUEL_TEMPERATURE);
+        if (rate > 0 && duration >= (long) rate * requestedUnits)
+            return new FuelState(duration, rate, temperature);
+
+        FluidStack fluid = TANK_HELPER.getFluid(tool);
+        MeltingFuel recipe = fluid.isEmpty() ? null : findRecipe(fluid.getFluid());
         if (rate <= 0){
             // Old saves did not store the properties of fuel already burned out of the tank.
             rate = isUsableFuel(recipe, fluid) ? recipe.getRate() : 1;
@@ -165,6 +171,14 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
         data.putInt(TAG_FUEL_RATE, rate);
         data.putInt(TAG_FUEL_TEMPERATURE, temperature);
         return new FuelState(duration, rate, temperature);
+    }
+
+    public float visualHeat(IToolStackView tool) {
+        return tool.getPersistentData().getFloat(TAG_HEAT) / maxHeat(tool.getPersistentData().getInt(TAG_MOD));
+    }
+
+    public float visualRotation(IToolStackView tool) {
+        return (float) tool.getPersistentData().getInt(TAG_ROTATIONAL_FORCE) / maxForce(tool.getPersistentData().getInt(TAG_MOD));
     }
 
     private static final ToolStackPredicate isElectric =
@@ -258,10 +272,10 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
     @Override
     public void onUsingTick(IToolStackView tool, ModifierEntry modifier, LivingEntity entity, int useDuration, int timeLeft, ModifierEntry activeModifier) {
         // Combat, resource mutations and authoritative particles must only run on the server.
-        if (!(entity.level() instanceof ServerLevel level))
+        if (!(entity.level() instanceof ServerLevel level) || !activeModifier.getId().equals(getId()))
             return;
         if (tool.isBroken()){
-            entity.stopUsingItem();
+            stopSaw(level, entity, false);
             return;
         }
 
@@ -271,16 +285,17 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
         float heat = dataNBT.getFloat(TAG_HEAT);
         float maxHeat = maxHeat(mode);
         if (heat > 0.9F * maxHeat){
-            entity.stopUsingItem();
+            stopSaw(level, entity, true);
             return;
         }
 
         boolean usesFuel = mode != Modes.ELECTRIC.ordinal();
         boolean usesElectricity = mode != Modes.FUEL.ordinal();
         int cost = Math.max(0, ChainSawEnergyCost.get());
-        int energy = Math.max(0, ToolEnergyCapability.getEnergy(tool));
+        int startingEnergy = ToolEnergyCapability.getEnergy(tool);
+        int energy = Math.max(0, startingEnergy);
         if (usesElectricity && cost > 0 && energy < cost){
-            entity.stopUsingItem();
+            stopSaw(level, entity, false);
             return;
         }
 
@@ -306,7 +321,7 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
         if (usesFuel)
             available = Math.min(available, fuel.duration() / fuel.rate());
         if (available == 0){
-            entity.stopUsingItem();
+            stopSaw(level, entity, false);
             return;
         }
 
@@ -323,6 +338,11 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
 
         int usedUnits = 1;
         int hits = 0;
+        long now = level.getGameTime();
+        var userData = entity.getPersistentData();
+        long sinceContact = now - userData.getLong(LAST_CUT_EFFECT);
+        boolean showContacts = sinceContact >= 4 || sinceContact < 0;
+        List<S2CEntityLink.Endpoint> contacts = showContacts ? new ArrayList<>() : List.of();
         if (rotation >= MAX_FORCE_FUEL / 2 && heat <= 0.9F * maxHeat){
             targets.sort(Comparator.comparingDouble(entity::distanceToSqr));
             for (LivingEntity victim : targets) {
@@ -331,7 +351,14 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
                 if (!victim.isAlive())
                     continue;
                 usedUnits = Math.max(1, ++hits);
+                float health = victim.getHealth();
+                float absorption = victim.getAbsorptionAmount();
                 ToolAttackUtil.performAttack(tool, ToolAttackContext.attacker(entity).target(victim).cooldown(1).applyAttributes().build());
+                if (showContacts && (victim.getHealth() < health || victim.getAbsorptionAmount() < absorption)){
+                    Vec3 contact = victim.getBoundingBox().clip(srcVec, destVec)
+                                         .orElseGet(() -> victim.getBoundingBox().getCenter());
+                    contacts.add(S2CEntityLink.Endpoint.fixed(contact));
+                }
 
                 heat += level.random.nextFloat() / 5F;
                 AttributeInstance armor = victim.getAttribute(Attributes.ARMOR);
@@ -346,7 +373,6 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
                     heat += level.random.nextFloat() / 5F;
 
                 dataNBT.putFloat(TAG_HEAT, Math.min(heat, maxHeat));
-                spawnHitParticles(level, victim, heat / maxHeat, (float) rotation / maxForce(mode));
                 if (heat > 0.9F * maxHeat || !entity.isUsingItem())
                     break;
             }
@@ -358,28 +384,41 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
             dataNBT.putInt(TAG_FUEL_DURATION, fuel.duration() - usedUnits * fuel.rate());
         if (usesElectricity)
             energy -= usedUnits * cost;
-        ToolEnergyCapability.setEnergy(tool, energy);
-        dataNBT.putFloat(TAG_HEAT, Math.min(heat, maxHeat));
-        if (heat > 0.9F * maxHeat)
-            entity.stopUsingItem();
+        if (energy != startingEnergy)
+            ToolEnergyCapability.setEnergy(tool, energy);
+        if (!contacts.isEmpty()){
+            userData.putLong(LAST_CUT_EFFECT, now);
+            playSawVisual(level, entity, S2CEntityLink.Style.SAW_CUT, contacts);
+        }
+        if (entity.isUsingItem() && (heat > 0.9F * maxHeat || tool.isBroken()))
+            stopSaw(level, entity, heat > 0.9F * maxHeat);
     }
 
-    private void spawnHitParticles(ServerLevel level, LivingEntity victim, float heatRatio, float forceRatio) {
-        double dist = 1.0D + level.random.nextFloat() * 0.2D;
-        double vx = (level.random.nextFloat() - 0.5D + victim.getDeltaMovement().x) * dist;
-        double vy = (level.random.nextFloat() - 0.5D + victim.getDeltaMovement().y) * dist;
-        double vz = (level.random.nextFloat() - 0.5D + victim.getDeltaMovement().z) * dist;
-        SimpleParticleType temp = heatRatio > 0.5F ? ParticleTypes.LAVA : ParticleTypes.FLAME;
-        SimpleParticleType sharp = forceRatio > 0.5F ? ParticleTypes.ELECTRIC_SPARK : ParticleTypes.SCRAPE;
-        level.sendParticles(temp, victim.getX(), victim.getEyeY() - 0.1D, victim.getZ(), 0, vx, vy, vz, 1.0D);
-        level.sendParticles(sharp, victim.getX(), victim.getEyeY() - 0.1D, victim.getZ(), 0, vx, vy, vz, 1.0D);
+    private static void stopSaw(ServerLevel level, LivingEntity entity, boolean overheated) {
+        entity.stopUsingItem();
+        playStopSound(level, entity);
+        if (overheated){
+            Vec3 tool = entity.getEyePosition().add(entity.getLookAngle().scale(0.83)).add(0, -0.44, 0);
+            playSawVisual(level, entity, S2CEntityLink.Style.SAW_OVERHEAT, List.of(S2CEntityLink.Endpoint.fixed(tool)));
+        }
+    }
+
+    private static void playSawVisual(ServerLevel level, LivingEntity owner, S2CEntityLink.Style style, List<S2CEntityLink.Endpoint> points) {
+        var anchor = S2CEntityLink.Endpoint.of(owner);
+        Vec3 from = anchor.position();
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(from.x, from.y, from.z, 40, level.dimension())),
+                new S2CEntityLink(style, points, anchor));
     }
 
     @Override
     public void onStoppedUsing(IToolStackView tool, ModifierEntry modifier, LivingEntity entity, int timeLeft) {
-        if (entity.level().isClientSide)
-            return;
-        entity.level().playSound(
+        if (entity.level() instanceof ServerLevel level)
+            playStopSound(level, entity);
+    }
+
+    private static void playStopSound(ServerLevel level, LivingEntity entity) {
+        level.playSound(
                 null,                      // 播给周围所有玩家
                 entity.getX(), entity.getY(), entity.getZ(),
                 DreamtinkerSounds.CHAINSAW_STOP.get(),
@@ -391,7 +430,7 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
 
     @Override
     public void onInventoryTick(IToolStackView tool, ModifierEntry modifier, Level world, LivingEntity holder, int itemSlot, boolean isSelected, boolean isCorrectSlot, ItemStack stack) {
-        if (!world.isClientSide && !holder.getUseItem().equals(stack)){
+        if (!world.isClientSide && holder.getUseItem() != stack){
             ModDataNBT dataNBT = tool.getPersistentData();
             int rotation = dataNBT.getInt(TAG_ROTATIONAL_FORCE);
             float heat = dataNBT.getFloat(TAG_HEAT);

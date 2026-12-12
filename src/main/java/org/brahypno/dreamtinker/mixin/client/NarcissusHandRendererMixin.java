@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
+import org.brahypno.dreamtinker.library.client.DeathShredderVfx;
 import org.brahypno.dreamtinker.library.client.sigil.NarcissusSigilClient;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,5 +20,6 @@ public class NarcissusHandRendererMixin {
     private void dreamtinker$renderSigil(LivingEntity entity, ItemStack stack, ItemDisplayContext context, boolean leftHand, PoseStack pose,
                                        MultiBufferSource buffer, int light, CallbackInfo ci) {
         NarcissusSigilClient.renderHeld(entity, stack, context, leftHand, pose, buffer);
+        DeathShredderVfx.renderHeld(entity, stack, context, leftHand, pose, buffer);
     }
 }

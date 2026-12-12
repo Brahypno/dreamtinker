@@ -50,24 +50,6 @@
         "tconstruct:broken": 1
       },
       "model": "dreamtinker:item/tool/chain_saw_blade/broken"
-    },
-    {
-      "predicate": {
-        "dreamtinker:ticking": 1
-      },
-      "model": "dreamtinker:item/tool/chain_saw_blade/ticking_1"
-    },
-    {
-      "predicate": {
-        "dreamtinker:ticking": 2
-      },
-      "model": "dreamtinker:item/tool/chain_saw_blade/ticking_2"
-    },
-    {
-      "predicate": {
-        "dreamtinker:ticking": 3
-      },
-      "model": "dreamtinker:item/tool/chain_saw_blade/ticking_3"
     }
   ]
 }

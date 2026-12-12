@@ -37,7 +37,9 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         RAINBOW_BLOCK,
         RAINBOW_SETTLE,
         SOUL_RAGE,
-        FOUNDATION_HARVEST;
+        FOUNDATION_HARVEST,
+        SAW_CUT,
+        SAW_OVERHEAT;
 
         public boolean isRainbow() {
             return this == RAINBOW_BLOCK || this == RAINBOW_SETTLE;

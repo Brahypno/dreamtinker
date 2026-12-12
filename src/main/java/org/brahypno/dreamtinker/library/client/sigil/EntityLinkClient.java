@@ -18,6 +18,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.library.client.DTRenderTypes;
+import org.brahypno.dreamtinker.library.client.DeathShredderVfx;
 import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.joml.Matrix4f;
 
@@ -39,6 +40,10 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.SAW_CUT || message.style() == S2CEntityLink.Style.SAW_OVERHEAT){
+            DeathShredderVfx.playContact(level, message);
+            return;
+        }
         long now = level.getGameTime();
         if (message.style() == S2CEntityLink.Style.FOUNDATION_HARVEST){
             FoundationHarvestVfx.play(message, now);
