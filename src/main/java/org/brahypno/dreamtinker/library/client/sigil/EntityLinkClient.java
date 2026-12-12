@@ -21,6 +21,7 @@ import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.library.client.DTRenderTypes;
 import org.brahypno.dreamtinker.library.client.DeathShredderVfx;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilatorArmorVisuals;
+import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilationBurstVisuals;
 import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.joml.Matrix4f;
 
@@ -42,6 +43,10 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.ANNIHILATION_BURST){
+            AnnihilationBurstVisuals.play(level, message);
+            return;
+        }
         if (message.style() == S2CEntityLink.Style.SAW_CUT || message.style() == S2CEntityLink.Style.SAW_OVERHEAT){
             DeathShredderVfx.playContact(level, message);
             return;

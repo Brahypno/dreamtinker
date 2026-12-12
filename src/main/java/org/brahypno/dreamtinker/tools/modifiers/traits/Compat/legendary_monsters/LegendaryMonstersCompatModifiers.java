@@ -36,6 +36,7 @@ import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
 import org.brahypno.dreamtinker.network.DNetwork;
 import org.brahypno.dreamtinker.network.S2CDinosaurShockwavePacket;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.common.TinkerTags;
@@ -380,9 +381,14 @@ public final class LegendaryMonstersCompatModifiers {
                     target.addEffect(new MobEffectInstance(annihilation, 60, 0));
             }
             if (player.level() instanceof ServerLevel server){
-                server.sendParticles(ParticleTypes.REVERSE_PORTAL, impact.x, impact.y, impact.z, 80, 1.2, 1.2, 1.2, 0.12);
-                server.sendParticles(ParticleTypes.EXPLOSION, impact.x, impact.y, impact.z, 3, 0.4, 0.4, 0.4, 0);
-                server.playSound(null, player.blockPosition(), SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 0.9f, 0.6f);
+                Vec3 normal = blockHit.getType() == HitResult.Type.BLOCK
+                              ? Vec3.atLowerCornerOf(blockHit.getDirection().getNormal()) : Vec3.ZERO;
+                var message = new S2CEntityLink(S2CEntityLink.Style.ANNIHILATION_BURST,
+                                                List.of(S2CEntityLink.Endpoint.fixed(impact)),
+                                                S2CEntityLink.Endpoint.fixed(impact.add(normal)));
+                DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                        () -> new PacketDistributor.TargetPoint(impact.x, impact.y, impact.z, 48, server.dimension())), message);
+                server.playSound(null, impact.x, impact.y, impact.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 0.9f, 0.6f);
             }
         }
     }
