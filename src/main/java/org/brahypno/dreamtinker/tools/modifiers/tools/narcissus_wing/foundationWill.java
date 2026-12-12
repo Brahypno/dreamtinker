@@ -2,12 +2,10 @@ package org.brahypno.dreamtinker.tools.modifiers.tools.narcissus_wing;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -29,8 +27,11 @@ import net.minecraftforge.common.Tags;
 import net.minecraftforge.common.TierSortingRegistry;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.esotericismtinker.library.modifiers.EsotericismTinkerHook;
 import org.brahypno.esotericismtinker.library.modifiers.hook.LeftClickHook;
@@ -175,23 +176,33 @@ public class foundationWill extends NoLevelsModifier implements ModifierTraitHoo
 
 
     private void foundationWillWrapper(IToolStackView iToolStackView, Player player, Level level, EquipmentSlot equipmentSlot) {
-        if (!level.isClientSide && EquipmentSlot.MAINHAND == equipmentSlot){
-            List<BlockPos> cluster =
-                    pickSameBlocksAlongLook(player, /*每节点最多扩展*/ 3 * getLevel(iToolStackView), /*最大总数*/ 16 * getLevel(iToolStackView));
-            int dig = 0;
-            for (BlockPos pos : cluster)
-                if (!ToolStack.from(player.getMainHandItem()).isBroken()){
-                    if (getLevel(iToolStackView) < player.totalExperience && ToolHarvestLogic.handleBlockBreak(player.getMainHandItem(), pos, player)){
-                        ((ServerLevel) player.level()).sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
-                                                                     pos.getX(), pos.getY(), pos.getZ(),
-                                                                     1,                    // count
-                                                                     0.01, 0.01, 0.01,     // dx, dy, dz（随机扩散）
-                                                                     0.0                   // speed（0 表示静止；想要缓慢前进的观感可以设 0.02）
-                        );
-                        dig++;
-                    }
-                }
+        if (!(level instanceof ServerLevel server) || equipmentSlot != EquipmentSlot.MAINHAND)
+            return;
+        int strength = getLevel(iToolStackView);
+        if (strength >= player.totalExperience)
+            return;
+        BlockHitResult hit = findHarvestTarget(player);
+        if (hit == null)
+            return;
+        List<S2CEntityLink.Endpoint> removed = new ArrayList<>();
+        for (BlockPos pos : collectSameBlocks(player, hit.getBlockPos(), 3 * strength, 16 * strength)){
+            ItemStack held = player.getMainHandItem();
+            if (ToolStack.from(held).isBroken() || getLevel(iToolStackView) >= player.totalExperience)
+                continue;
+            BlockState before = server.getBlockState(pos);
+            // The helper's return value reports handling, so confirm the block was removed.
+            if (!before.isAir() && ToolHarvestLogic.handleBlockBreak(held, pos, player)
+                && !server.getBlockState(pos).is(before.getBlock())){
+                removed.add(S2CEntityLink.Endpoint.fixed(Vec3.atCenterOf(pos)));
+            }
         }
+        if (removed.isEmpty())
+            return;
+        Vec3 origin = Vec3.atCenterOf(hit.getBlockPos());
+        Vec3 face = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
+        var message = new S2CEntityLink(S2CEntityLink.Style.FOUNDATION_HARVEST, removed, S2CEntityLink.Endpoint.fixed(face));
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(origin.x, origin.y, origin.z, 48, server.dimension())), message);
     }
 
     final static List<String> avoid_path = List.of("machine", "furnace", "smoker", "comparator", "repeater", "observer", "dropper", "dispenser");
@@ -227,9 +238,12 @@ public class foundationWill extends NoLevelsModifier implements ModifierTraitHoo
     }
 
     public static List<BlockPos> pickSameBlocksAlongLook(Player player, int xPerNode, int yMax) {
-        if (yMax <= 0)
-            return List.of();
+        BlockHitResult hit = yMax > 0 ? findHarvestTarget(player) : null;
+        return hit == null ? List.of() : collectSameBlocks(player, hit.getBlockPos(), xPerNode, yMax);
+    }
 
+    @Nullable
+    private static BlockHitResult findHarvestTarget(Player player) {
         Level level = player.level();
         // 1) 计算 reach 并做方块射线检测
         double reach = getReach(player);
@@ -241,15 +255,17 @@ public class foundationWill extends NoLevelsModifier implements ModifierTraitHoo
                 e -> e instanceof Monster && e.isPickable() && e.isAlive());
 
         if (monsterHit != null)
-            return List.of(); // 视线被怪物“挡住”，不选方块
+            return null; // 视线被怪物“挡住”，不选方块
 
         BlockHitResult bhr = level.clip(new ClipContext(
                 eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
 
-        if (bhr.getType() != HitResult.Type.BLOCK)
-            return List.of();
-        BlockPos start = bhr.getBlockPos();
-        if (!level.isLoaded(start))
+        return bhr.getType() == HitResult.Type.BLOCK ? bhr : null;
+    }
+
+    private static List<BlockPos> collectSameBlocks(Player player, BlockPos start, int xPerNode, int yMax) {
+        Level level = player.level();
+        if (yMax <= 0 || !level.isLoaded(start))
             return List.of();
 
         BlockState startState = level.getBlockState(start);
@@ -257,9 +273,6 @@ public class foundationWill extends NoLevelsModifier implements ModifierTraitHoo
             return List.of();
         if (!canHarvest(player, startState))
             return List.of();
-        Vec3 from = eye.add(player.getLookAngle().scale(0.5));     // 从眼前0.5m开始，避免贴脸
-        Vec3 to = bhr.getLocation();                              // 命中点更精确，也可用 Vec3.atCenterOf(startPos)
-        emitSoulFireTrailServer(level, from, to);
 
         // 2) 受限 BFS
         ArrayDeque<BlockPos> queue = new ArrayDeque<>();
@@ -310,25 +323,5 @@ public class foundationWill extends NoLevelsModifier implements ModifierTraitHoo
         var inst = player.getAttribute(ForgeMod.BLOCK_REACH.get());
         return inst != null ? inst.getValue() * 4 : 8D;
     }
-
-    private static void emitSoulFireTrailServer(Level level, Vec3 start, Vec3 end) {
-        if (!(level instanceof ServerLevel sl))
-            return;               // 只在服务端播
-        double dist = start.distanceTo(end);
-        int steps = Mth.clamp((int) Math.ceil(dist * 6.0), 6, 80);     // 每米约6点，限幅防刷屏
-        Vec3 dir = end.subtract(start).scale(1.0 / steps);            // 均匀步进
-
-        for (int i = 0; i <= steps; i++) {
-            Vec3 p = start.add(dir.scale(i));
-            // count=1，轻微抖动；speed 给一点点沿视线的推进感
-            sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
-                             p.x, p.y, p.z,
-                             1,                    // count
-                             0.01, 0.01, 0.01,     // dx, dy, dz（随机扩散）
-                             0.02                   // speed（0 表示静止；想要缓慢前进的观感可以设 0.02）
-            );
-        }
-    }
-
 
 }

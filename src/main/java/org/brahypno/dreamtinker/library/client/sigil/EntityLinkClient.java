@@ -40,6 +40,10 @@ public final class EntityLinkClient {
         if (level == null)
             return;
         long now = level.getGameTime();
+        if (message.style() == S2CEntityLink.Style.FOUNDATION_HARVEST){
+            FoundationHarvestVfx.play(message, now);
+            return;
+        }
         for (var source : message.sources()){
             boolean alreadyPlaying = ACTIVE.stream().anyMatch(link -> link.start == now
                     && link.style == message.style()
@@ -78,6 +82,7 @@ public final class EntityLinkClient {
     private static void updateLevel(ClientLevel level) {
         if (activeLevel != level){
             ACTIVE.clear();
+            FoundationHarvestVfx.clear();
             activeLevel = level;
         }
     }
@@ -92,6 +97,7 @@ public final class EntityLinkClient {
         if (level == null)
             return;
         long now = level.getGameTime();
+        FoundationHarvestVfx.tick(level, now);
         ACTIVE.removeIf(link -> now - link.start >= switch (link.style) {
             case DOOM_RAY -> 15;
             case SUNLESS -> CORONA_DURATION;
@@ -108,7 +114,8 @@ public final class EntityLinkClient {
 
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES || ACTIVE.isEmpty())
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES
+            || (ACTIVE.isEmpty() && FoundationHarvestVfx.isEmpty()))
             return;
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
@@ -118,6 +125,10 @@ public final class EntityLinkClient {
         Vec3 camera = event.getCamera().getPosition();
         var buffer = minecraft.renderBuffers().bufferSource();
         Matrix4f matrix = event.getPoseStack().last().pose();
+        if (!FoundationHarvestVfx.isEmpty()){
+            FoundationHarvestVfx.render(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, camera,
+                                        level.getGameTime(), event.getPartialTick());
+        }
         boolean reduced = minecraft.options.particles().get() != ParticleStatus.ALL;
         for (Link link : ACTIVE){
             float partialTick = event.getPartialTick();
