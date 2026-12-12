@@ -19,6 +19,9 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
@@ -29,6 +32,8 @@ import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 import slimeknights.tconstruct.library.tools.nbt.ModifierNBT;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -52,7 +57,7 @@ public class ArrowHarvest extends Modifier implements ProjectileHitModifierHook 
         return stack;
     }
 
-    private static void destroyBlockWithLootContext(
+    private static boolean destroyBlockWithLootContext(
             ServerLevel level,
             @Nullable Entity source,
             BlockPos pos,
@@ -72,13 +77,15 @@ public class ArrowHarvest extends Modifier implements ProjectileHitModifierHook 
 
         List<ItemStack> drops = state.getDrops(params);
 
-        level.removeBlock(pos, false);
+        if (!level.removeBlock(pos, false) || level.getBlockState(pos).is(state.getBlock()))
+            return false;
 
         for (ItemStack stack : drops) {
             if (!stack.isEmpty()){
                 Block.popResource(level, pos, stack);
             }
         }
+        return true;
     }
 
     private static boolean shouldDestroyBlockVanillaLike(
@@ -137,7 +144,7 @@ public class ArrowHarvest extends Modifier implements ProjectileHitModifierHook 
         return calculator.shouldBlockExplode(explosion, level, targetPos, targetState, remainingPower);
     }
 
-    public static void explodeWithFortuneDrops(
+    private static List<BlockPos> explodeWithFortuneDrops(
             ServerLevel level,
             @Nullable Entity source,
             Vec3 center,
@@ -155,6 +162,7 @@ public class ArrowHarvest extends Modifier implements ProjectileHitModifierHook 
                 Explosion.BlockInteraction.KEEP
         );
 
+        List<BlockPos> removed = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(centerPos.offset(-radius, -radius, -radius),
                                                    centerPos.offset(radius, radius, radius))) {
             BlockState state = level.getBlockState(pos);
@@ -162,10 +170,11 @@ public class ArrowHarvest extends Modifier implements ProjectileHitModifierHook 
                 continue;
             }
 
-            if (shouldDestroyBlockVanillaLike(level, explosion, center, pos, state, explosionPower)){
-                destroyBlockWithLootContext(level, source, pos, state, explosionPower, lootTool);
-            }
+            if (shouldDestroyBlockVanillaLike(level, explosion, center, pos, state, explosionPower)
+                && destroyBlockWithLootContext(level, source, pos, state, explosionPower, lootTool))
+                removed.add(pos.immutable());
         }
+        return removed;
     }
 
     @Override
@@ -192,13 +201,16 @@ public class ArrowHarvest extends Modifier implements ProjectileHitModifierHook 
         int fortune = explosionPower >= 6.0F ? 3 : explosionPower >= 4.0F ? 2 : 1;
         ItemStack lootTool = makeFortuneTool(fortune);
 
-        explodeWithFortuneDrops(
-                level,
-                owner,
-                hit.getLocation(),
-                explosionPower,
-                lootTool
-        );
+        Vec3 impact = hit.getLocation();
+        List<BlockPos> removed = explodeWithFortuneDrops(level, owner, impact, explosionPower, lootTool);
+        if (!removed.isEmpty()){
+            removed.sort(Comparator.comparingDouble(pos -> impact.distanceToSqr(Vec3.atCenterOf(pos))));
+            var origins = removed.stream().map(pos -> S2CEntityLink.Endpoint.fixed(Vec3.atCenterOf(pos))).toList();
+            Vec3 face = Vec3.atLowerCornerOf(hit.getDirection().getNormal());
+            var message = new S2CEntityLink(S2CEntityLink.Style.ARROW_HARVEST, origins, S2CEntityLink.Endpoint.fixed(face));
+            DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                    () -> new PacketDistributor.TargetPoint(impact.x, impact.y, impact.z, 48, level.dimension())), message);
+        }
         projectile.discard();
         return false;
     }

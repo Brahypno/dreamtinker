@@ -62,7 +62,7 @@ public final class EntityLinkClient {
             return;
         }
         long now = level.getGameTime();
-        if (message.style() == S2CEntityLink.Style.FOUNDATION_HARVEST){
+        if (message.style() == S2CEntityLink.Style.FOUNDATION_HARVEST || message.style() == S2CEntityLink.Style.ARROW_HARVEST){
             FoundationHarvestVfx.play(message, now);
             return;
         }

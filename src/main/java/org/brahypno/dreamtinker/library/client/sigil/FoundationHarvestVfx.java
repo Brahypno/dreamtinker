@@ -22,23 +22,26 @@ final class FoundationHarvestVfx {
     private FoundationHarvestVfx() {}
 
     static void play(S2CEntityLink message, long now) {
+        boolean arrow = message.style() == S2CEntityLink.Style.ARROW_HARVEST;
         Vec3 normal = message.recipient().position();
         Direction face = Direction.getNearest(normal.x, normal.y, normal.z);
         Direction across = face.getAxis() == Direction.Axis.X ? Direction.SOUTH : Direction.EAST;
         Direction up = face.getAxis().isVertical() ? Direction.SOUTH : Direction.UP;
         List<BlockPos> ordered = message.sources().stream().map(source -> BlockPos.containing(source.position())).toList();
-        Set<BlockPos> mined = new HashSet<>(ordered);
+        Set<BlockPos> mined = arrow ? Set.of() : new HashSet<>(ordered);
         for (int i = 0; i < ordered.size(); i++){
             BlockPos pos = ordered.get(i);
-            int delay = Math.min(11, i * 12 / Math.max(12, ordered.size()));
+            int delay = arrow ? i * 9 / ordered.size() : Math.min(11, i * 12 / Math.max(12, ordered.size()));
             int edges = 0;
-            if (!mined.contains(pos.relative(up))) edges |= 1;
-            if (!mined.contains(pos.relative(up.getOpposite()))) edges |= 2;
-            if (!mined.contains(pos.relative(across))) edges |= 4;
-            if (!mined.contains(pos.relative(across.getOpposite()))) edges |= 8;
+            if (!arrow){
+                if (!mined.contains(pos.relative(up))) edges |= 1;
+                if (!mined.contains(pos.relative(up.getOpposite()))) edges |= 2;
+                if (!mined.contains(pos.relative(across))) edges |= 4;
+                if (!mined.contains(pos.relative(across.getOpposite()))) edges |= 8;
+            }
             Vec3 surface = Vec3.atCenterOf(pos).add(normal.scale(0.505));
             ACTIVE.add(new Tile(surface, normal, Vec3.atLowerCornerOf(across.getNormal()), Vec3.atLowerCornerOf(up.getNormal()),
-                                edges, now + delay));
+                                edges, now + delay, arrow));
         }
     }
 
@@ -48,7 +51,8 @@ final class FoundationHarvestVfx {
             if (now == tile.start + 1){
                 Vec3 point = tile.center.add(tile.normal.scale(0.04));
                 Vec3 motion = tile.normal.scale(0.055).add(0, 0.026, 0);
-                level.addParticle(ParticleTypes.SOUL_FIRE_FLAME, point.x, point.y, point.z, motion.x, motion.y, motion.z);
+                var particle = tile.arrow ? ParticleTypes.WAX_OFF : ParticleTypes.SOUL_FIRE_FLAME;
+                level.addParticle(particle, point.x, point.y, point.z, motion.x, motion.y, motion.z);
             }
         }
     }
@@ -68,17 +72,19 @@ final class FoundationHarvestVfx {
                 Vec3 offset = (edge < 2 ? tile.up : tile.side).scale(edge % 2 == 0 ? 0.49 : -0.49);
                 edge(out, matrix, center.add(offset), axis, offset.normalize().scale(-0.052), alpha);
             }
-            for (int chip = 0; chip < 3; chip++){
+            for (int chip = 0; chip < (tile.arrow ? 5 : 3); chip++){
                 double scatter = age / LIFETIME;
-                double across = (chip - 1) * (0.12 + 0.24 * scatter);
+                double across = tile.arrow ? (chip - 2) * (0.12 + 0.035 * scatter) : (chip - 1) * (0.12 + 0.24 * scatter);
                 double lift = (chip % 2 == 0 ? 0.17 : -0.18) + 0.21 * scatter - 0.14 * scatter * scatter;
                 Vec3 point = center.add(tile.side.scale(across)).add(tile.up.scale(lift))
-                                   .add(tile.normal.scale(0.04 + scatter * (0.3 + chip * 0.12)));
-                Vec3 tip = point.add(tile.up.scale(0.14 * fade)).add(tile.side.scale(0.043));
-                Vec3 left = point.add(tile.side.scale(-0.046 * fade));
-                Vec3 right = point.add(tile.side.scale(0.062 * fade));
-                quad(out, matrix, left, tip, right, point.subtract(tile.up.scale(0.057)), 0x559494, alpha);
-                quad(out, matrix, left, tip, point.add(tile.normal.scale(0.038)), point, 0xB2D8C5, alpha);
+                                   .add(tile.normal.scale(tile.arrow ? 0.025 + 0.19 * scatter : 0.04 + scatter * (0.3 + chip * 0.12)));
+                Vec3 tip = point.add(tile.up.scale((tile.arrow ? 0.19 : 0.14) * fade)).add(tile.side.scale(0.043));
+                Vec3 left = point.add(tile.side.scale((tile.arrow ? -0.069 : -0.046) * fade));
+                Vec3 right = point.add(tile.side.scale((tile.arrow ? 0.083 : 0.062) * fade));
+                int shade = tile.arrow ? (chip % 2 == 0 ? 0xD18A38 : 0xBE755E) : 0x559494;
+                int highlight = tile.arrow ? 0xFFE6A7 : 0xB2D8C5;
+                quad(out, matrix, left, tip, right, point.subtract(tile.up.scale(0.057)), shade, alpha);
+                quad(out, matrix, left, tip, point.add(tile.normal.scale(0.038)), point, highlight, alpha);
             }
         }
     }
@@ -105,7 +111,7 @@ final class FoundationHarvestVfx {
            .color(color >> 16 & 255, color >> 8 & 255, color & 255, alpha).endVertex();
     }
 
-    private record Tile(Vec3 center, Vec3 normal, Vec3 side, Vec3 up, int edges, long start) {}
+    private record Tile(Vec3 center, Vec3 normal, Vec3 side, Vec3 up, int edges, long start, boolean arrow) {}
 
     static boolean isEmpty() {
         return ACTIVE.isEmpty();
