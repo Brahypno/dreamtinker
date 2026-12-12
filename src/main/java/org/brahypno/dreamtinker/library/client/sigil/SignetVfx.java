@@ -1,13 +1,38 @@
 package org.brahypno.dreamtinker.library.client.sigil;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 final class SignetVfx {
+    private static final DustParticleOptions RUIN_GOLD_DUST =
+            new DustParticleOptions(new Vector3f(0.95F, 0.58F, 0.16F), 0.85F);
+    private static final DustParticleOptions RUIN_RED_DUST =
+            new DustParticleOptions(new Vector3f(0.72F, 0.16F, 0.05F), 0.75F);
+    private static final String[] RUIN_CLOUD = {
+            ".....rrr...r...",
+            "...rrhgr.rrgr..",
+            "..rghghgrghhgr.",
+            ".rgggrhhgghhhgr",
+            "rghgrrgggrghgrr",
+            "rrggrhgggrrgrrr",
+            ".rrgggghhgrrrr.",
+            "...rrgghggrr...",
+            ".....rgggr.....",
+            "......hgr......",
+            "......ghr......",
+            ".....rgg.......",
+            ".....rghr......",
+            "..rr..gr..rr...",
+            ".rrgrghgrgrrr.."
+    };
     private static final AngleSpan[] FROST_ARCS = {
             new AngleSpan(-2.96, -1.53), new AngleSpan(-1.41, -0.79),
             new AngleSpan(-0.63, 0.34), new AngleSpan(0.73, 1.61), new AngleSpan(1.79, 2.82)
@@ -17,14 +42,73 @@ final class SignetVfx {
 
     static void render(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 facing, Entity target, float age,
                        S2CEntityLink.Style style) {
+        if (facing.lengthSqr() < 1e-5)
+            facing = new Vec3(0, 0, 1);
         Vec3 across = new Vec3(-facing.z, 0, facing.x);
         double radius = target == null ? 0.32 : target.getBbWidth() * 0.5;
         double scale = Mth.clamp(target == null ? 1 : target.getBbHeight() / 1.9, 0.65, 1.55);
         SigilPlane plane = new SigilPlane(center.add(facing.scale(radius + 0.17)), across, facing, scale);
-        if (style == S2CEntityLink.Style.SIGNET_FROST){
-            drawFrost(out, matrix, plane, age);
-        } else {
-            drawEclipse(out, matrix, plane, age);
+        switch (style) {
+            case SIGNET_FROST -> drawFrost(out, matrix, plane, age);
+            case SIGNET_SOLAR -> drawEclipse(out, matrix, plane, age);
+            case DOOM_TRACK -> {
+                Vec3 view = plane.center.scale(-1).multiply(1, 0, 1).normalize();
+                if (view.lengthSqr() < 1e-5)
+                    view = facing;
+                var billboard = new SigilPlane(plane.center, new Vec3(-view.z, 0, view.x), view, Math.min(scale, 1.15));
+                drawRuin(out, matrix, billboard, age);
+            }
+            default -> {}
+        }
+    }
+
+    static void spawnRuinDust(ClientLevel level, Vec3 center, Entity target) {
+        double width = target == null ? 0.6 : target.getBbWidth();
+        double height = target == null ? 1.8 : target.getBbHeight();
+        var random = level.random;
+        for (int i = 0; i < 20; i++){
+            double x = random.nextGaussian() * width * 0.28;
+            double y = random.nextGaussian() * height * 0.18;
+            double z = random.nextGaussian() * width * 0.28;
+            var particle = i < 6 ? RUIN_GOLD_DUST : i < 13 ? RUIN_RED_DUST : ParticleTypes.SMOKE;
+            level.addParticle(particle, center.x + x, center.y + y, center.z + z, x * 0.08, 0.036, z * 0.08);
+        }
+    }
+
+    private static void drawRuin(VertexConsumer out, Matrix4f matrix, SigilPlane plane, float age) {
+        float bloom = Mth.clamp((age - 1) / 6, 0, 1);
+        float dissipate = Mth.clamp((age - 8) / 8, 0, 1);
+        float heat = 1 - Mth.clamp((age - 4) / 11, 0, 1);
+        int shadow = Mth.color(0.27F + heat * 0.31F, 0.07F + heat * 0.08F, 0.06F + heat * 0.02F);
+        int fire = Mth.color(0.48F + heat * 0.44F, 0.12F + heat * 0.26F, 0.075F + heat * 0.045F);
+        int gold = Mth.color(0.73F + heat * 0.27F, 0.23F + heat * 0.49F, 0.09F + heat * 0.18F);
+        double capHeight = 0.034 + 0.029 * bloom;
+        double columnHeight = 0.014 + 0.080 * bloom;
+        double base = -0.10 + 0.13 * bloom + 0.12 * dissipate;
+        for (int row = 0; row < RUIN_CLOUD.length; row++){
+            String pattern = RUIN_CLOUD[row];
+            boolean cap = row < 8;
+            boolean skirt = row >= 13;
+            double pixelWidth = cap ? 0.024 + 0.054 * bloom + 0.019 * dissipate : skirt ? 0.032 + 0.055 * bloom : 0.044;
+            double height = cap ? capHeight : columnHeight;
+            double y = cap ? base + columnHeight * 7 + (8 - row) * capHeight : base + (15 - row) * columnHeight;
+            float fade = cap ? 1 - dissipate : 1 - Math.min(1, dissipate * 1.32F);
+            int opacity = (int) (238 * fade * (skirt ? 0.65 : 1));
+            for (int col = 0; col < pattern.length(); col++){
+                char cell = pattern.charAt(col);
+                if (cell == '.')
+                    continue;
+                if (dissipate > 0.32F && (row * 17 + col) % 5 < dissipate * 3)
+                    continue;
+                int color = switch (cell) {
+                    case 'h' -> gold;
+                    case 'g' -> fire;
+                    default -> shadow;
+                };
+                double x = (col - 7.5) * pixelWidth;
+                quad(out, matrix, plane.at(x, y, 0), plane.at(x + pixelWidth, y, 0),
+                     plane.at(x + pixelWidth, y - height, 0), plane.at(x, y - height, 0), color, opacity);
+            }
         }
     }
 

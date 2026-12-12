@@ -1,7 +1,5 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.material.ruin_wheel;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -15,13 +13,15 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraftforge.common.Tags;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.changelib.DamageHelper.DamageProbe;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.modifiers.traits.Combat.GoliathDamage;
 import org.brahypno.esotericismtinker.utils.ETHelper;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.jetbrains.annotations.NotNull;
-import org.joml.Vector3f;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
@@ -38,14 +38,10 @@ import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 import slimeknights.tconstruct.library.tools.nbt.ModifierNBT;
 
 import javax.annotation.Nullable;
+import java.util.List;
 
 
 public class DoomTrack extends Modifier implements ProjectileHitModifierHook, MeleeHitModifierHook, MonsterMeleeHitModifierHook {
-    private static final DustParticleOptions RUIN_GOLD_DUST =
-            new DustParticleOptions(new Vector3f(0.95F, 0.58F, 0.16F), 0.85F);
-    private static final DustParticleOptions RUIN_RED_DUST =
-            new DustParticleOptions(new Vector3f(0.72F, 0.16F, 0.05F), 0.75F);
-
     public static float proofByResistanceMultiplier(
             LivingEntity attacker,
             LivingEntity target,
@@ -108,43 +104,12 @@ public class DoomTrack extends Modifier implements ProjectileHitModifierHook, Me
         return target.getType().is(Tags.EntityTypes.BOSSES) ? (0.15F + 0.05F * level) : 0.0F;
     }
 
-    public static void spawnOrdainedRuinFx(ServerLevel level, Entity target, int power) {
-        double x = target.getX();
-        double y = target.getY() + target.getBbHeight() * 0.55D;
-        double z = target.getZ();
-
-        int goldCount = 10 + power * 2;
-        int redCount = 6 + power;
-
-        level.sendParticles(
-                RUIN_GOLD_DUST,
-                x, y, z,
-                goldCount,
-                target.getBbWidth() * 0.35D,
-                target.getBbHeight() * 0.25D,
-                target.getBbWidth() * 0.35D,
-                0.015D
-        );
-
-        level.sendParticles(
-                RUIN_RED_DUST,
-                x, y, z,
-                redCount,
-                target.getBbWidth() * 0.25D,
-                target.getBbHeight() * 0.18D,
-                target.getBbWidth() * 0.25D,
-                0.01D
-        );
-
-        level.sendParticles(
-                ParticleTypes.SMOKE,
-                x, y, z,
-                4 + power,
-                target.getBbWidth() * 0.3D,
-                target.getBbHeight() * 0.2D,
-                target.getBbWidth() * 0.3D,
-                0.015D
-        );
+    private static void spawnOrdainedRuinFx(ServerLevel level, LivingEntity target, LivingEntity attacker) {
+        var recipient = S2CEntityLink.Endpoint.of(target);
+        var message = new S2CEntityLink(S2CEntityLink.Style.DOOM_TRACK, List.of(recipient),
+                                        S2CEntityLink.Endpoint.fixed(attacker.position()));
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(target.getX(), target.getY(), target.getZ(), 48, level.dimension())), message);
 
         level.playSound(
                 null,
@@ -199,11 +164,11 @@ public class DoomTrack extends Modifier implements ProjectileHitModifierHook, Me
         }
 
         LivingEntity victim = ETHelper.getLivingTarget(target);
-        if (victim == null || !victim.isAlive()){
+        if (victim == null || !victim.isAlive() || !(victim.level() instanceof ServerLevel level)){
             return;
         }
 
-        DamageSource dmg = DreamtinkerDamageTypes.source(victim.level().registryAccess(), DreamtinkerDamageTypes.ruin_wheel, source);
+        DamageSource dmg = DreamtinkerDamageTypes.source(level.registryAccess(), DreamtinkerDamageTypes.ruin_wheel, source);
         if (!victim.isInvulnerableTo(dmg)){
             float theoreticalDamage = projectile != null ? ETModifierCheck.getDamage(projectile) :
                                       Math.max(0.5f, ETModifierCheck.getMeleeDamage(attacker, target, tool, true));
@@ -211,8 +176,9 @@ public class DoomTrack extends Modifier implements ProjectileHitModifierHook, Me
             theoreticalDamage *=
                     proofByResistanceMultiplier(attacker, victim, dmg, modifier.getLevel(), projectile != null);
             victim.invulnerableTime = 0;
-            DamageProbe.mediumDamageMethod(target, dmg, theoreticalDamage);
-            spawnOrdainedRuinFx((ServerLevel) victim.level(), victim, modifier.getLevel());
+            var result = DamageProbe.mediumDamageMethod(target, dmg, theoreticalDamage);
+            if (result.totalDealt() > 0)
+                spawnOrdainedRuinFx(level, victim, attacker);
         }
     }
 

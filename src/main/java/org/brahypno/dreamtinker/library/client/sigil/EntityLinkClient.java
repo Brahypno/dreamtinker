@@ -91,6 +91,8 @@ public final class EntityLinkClient {
                     CrossingVfx.spawnBurstSnow(level, source.position());
                 if (message.style() == S2CEntityLink.Style.SOUL_RAGE)
                     SoulRageVfx.spawnWisps(level, source.position());
+                if (message.style() == S2CEntityLink.Style.DOOM_TRACK)
+                    SignetVfx.spawnRuinDust(level, source.position(), level.getEntity(source.entityId()));
                 ACTIVE.add(new Link(source, message.recipient(), message.style(), now, motes));
             }
         }
@@ -124,7 +126,7 @@ public final class EntityLinkClient {
             case DOOM_RAY -> 15;
             case SUNLESS -> CORONA_DURATION;
             case DUSK -> 17;
-            case SIGNET_FROST, SIGNET_SOLAR -> 16;
+            case SIGNET_FROST, SIGNET_SOLAR, DOOM_TRACK -> 16;
             case SOUL_RAGE -> 20;
             case ANNIHILATOR_SUPERNOVA -> 10;
             default -> DURATION;
@@ -210,7 +212,8 @@ public final class EntityLinkClient {
                 continue;
             }
             Vec3 to = position(level, link.to, partialTick).subtract(camera);
-            if (link.style == S2CEntityLink.Style.SIGNET_FROST || link.style == S2CEntityLink.Style.SIGNET_SOLAR){
+            if (link.style == S2CEntityLink.Style.SIGNET_FROST || link.style == S2CEntityLink.Style.SIGNET_SOLAR
+                || link.style == S2CEntityLink.Style.DOOM_TRACK){
                 if (from.lengthSqr() <= 40 * 40){
                     Entity target = level.getEntity(link.from.entityId());
                     Vec3 facing = link.to.position().subtract(link.from.position()).normalize();

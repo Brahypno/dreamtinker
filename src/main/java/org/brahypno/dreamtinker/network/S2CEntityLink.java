@@ -48,7 +48,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         ANNIHILATION_BURST,
         MONSTROUS_SHOCK,
         WOLF_MATERIAL_CHANGE,
-        ARROW_HARVEST;
+        ARROW_HARVEST,
+        DOOM_TRACK;
 
         public boolean isRainbow() {
             return this == RAINBOW_BLOCK || this == RAINBOW_SETTLE;
