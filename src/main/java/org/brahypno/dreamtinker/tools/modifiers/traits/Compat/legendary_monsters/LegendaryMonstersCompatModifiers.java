@@ -496,6 +496,7 @@ public final class LegendaryMonstersCompatModifiers {
 
     public static class MonstrousShock extends ChargedActiveModifier implements InventoryTickModifierHook {
         private static final ResourceLocation ARMED_AT = Dreamtinker.getLocation("monstrous_shock_armed_at");
+        private static final float RADIUS = 4.0F;
 
         @Override
         protected void registerHooks(ModuleHookMap.@NotNull Builder hookBuilder) {
@@ -538,7 +539,7 @@ public final class LegendaryMonstersCompatModifiers {
                 return;
             tool.getPersistentData().remove(ARMED_AT);
             MobEffect stun = effect(STUN);
-            for (LivingEntity target : targets(player, 4.0)) {
+            for (LivingEntity target : targets(player, RADIUS)) {
                 target.hurt(player.damageSources().playerAttack(player), 4.0f);
                 if (stun != null)
                     target.addEffect(new MobEffectInstance(stun, 60, 0));
@@ -546,7 +547,9 @@ public final class LegendaryMonstersCompatModifiers {
                     target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 6));
             }
             if (world instanceof ServerLevel server){
-                server.sendParticles(ParticleTypes.EXPLOSION, player.getX(), player.getY(), player.getZ(), 5, 2, 0.2, 2, 0);
+                var landing = S2CEntityLink.Endpoint.fixed(player.position());
+                DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
+                                      new S2CEntityLink(S2CEntityLink.Style.MONSTROUS_SHOCK, List.of(), landing));
                 server.playSound(null, player.blockPosition(), SoundEvents.IRON_GOLEM_REPAIR, SoundSource.PLAYERS, 1, 0.7f);
             }
         }
