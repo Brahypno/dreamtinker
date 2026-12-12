@@ -23,9 +23,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -44,6 +44,7 @@ import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
 import slimeknights.tconstruct.library.modifiers.hook.armor.OnAttackedModifierHook;
 import slimeknights.tconstruct.library.modifiers.hook.combat.MeleeHitModifierHook;
+import slimeknights.tconstruct.library.modifiers.hook.interaction.BlockInteractionModifierHook;
 import slimeknights.tconstruct.library.modifiers.hook.interaction.GeneralInteractionModifierHook;
 import slimeknights.tconstruct.library.modifiers.hook.interaction.InteractionSource;
 import slimeknights.tconstruct.library.modifiers.hook.interaction.InventoryTickModifierHook;
@@ -312,32 +313,34 @@ public final class LegendaryMonstersCompatModifiers {
     /**
      * Restores the Dinosaur Bone Club's block-targeted circular shockwave.
      */
-    public static class DinosaurBoneShockwave extends ImmediateActiveModifier {
-        public DinosaurBoneShockwave() {
-            super(70);
+    public static class DinosaurBoneShockwave extends NoLevelsModifier implements BlockInteractionModifierHook {
+        private static final float RADIUS = 4.5F;
+
+        @Override
+        protected void registerHooks(ModuleHookMap.@NotNull Builder hookBuilder) {
+            super.registerHooks(hookBuilder);
+            hookBuilder.addHook(this, ModifierHooks.BLOCK_INTERACT);
         }
 
         @Override
-        public InteractionResult onToolUse(
-                IToolStackView tool, ModifierEntry modifier, Player player, InteractionHand hand,
-                InteractionSource source) {
-            HitResult hit = player.pick(6.0, 0, false);
-            if (hit.getType() != HitResult.Type.BLOCK)
+        public InteractionResult afterBlockUse(IToolStackView tool, ModifierEntry modifier, UseOnContext context, InteractionSource source) {
+            Player player = context.getPlayer();
+            if (source != InteractionSource.RIGHT_CLICK || player == null || tool.isBroken()
+                || player.getCooldowns().isOnCooldown(context.getItemInHand().getItem()))
                 return InteractionResult.PASS;
-            return super.onToolUse(tool, modifier, player, hand, source);
+            if (context.getLevel() instanceof ServerLevel server){
+                activate(server, player, context.getClickedPos());
+                cooldown(player, context.getHand(), 70);
+            }
+            return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
         }
 
-        @Override
-        protected void activate(Player player, InteractionHand hand) {
-            HitResult hit = player.pick(6.0, 0, false);
-            if (!(hit instanceof BlockHitResult blockHit))
-                return;
-            BlockPos pos = blockHit.getBlockPos();
+        private void activate(ServerLevel server, Player player, BlockPos pos) {
             Vec3 center = Vec3.atCenterOf(pos).add(0, 0.6, 0);
-            AABB area = new AABB(center, center).inflate(4.5, 2.0, 4.5);
-            for (LivingEntity target : player.level().getEntitiesOfClass(LivingEntity.class, area,
-                                                                         entity -> validTarget(player, entity)
-                                                                                   && horizontalDistanceSqr(center, entity.position()) <= 4.5 * 4.5)) {
+            AABB area = new AABB(center, center).inflate(RADIUS, 2.0, RADIUS);
+            for (LivingEntity target : server.getEntitiesOfClass(LivingEntity.class, area,
+                                                                entity -> validTarget(player, entity)
+                                                                          && horizontalDistanceSqr(center, entity.position()) <= RADIUS * RADIUS)) {
                 target.hurt(player.damageSources().playerAttack(player), 7.0f);
                 Vec3 push = target.position().subtract(center);
                 if (push.lengthSqr() > 0.001){
@@ -346,13 +349,10 @@ public final class LegendaryMonstersCompatModifiers {
                     target.hurtMarked = true;
                 }
             }
-            if (player.level() instanceof ServerLevel server){
-                BlockState state = server.getBlockState(pos);
-                DNetwork.CHANNEL.send(
-                        PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
-                        new S2CDinosaurShockwavePacket(center.x, center.y, center.z, state, 3, 4.5f));
-                server.playSound(null, pos, SoundEvents.DRAGON_FIREBALL_EXPLODE, SoundSource.PLAYERS, 1.0f, 0.8f);
-            }
+            DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                    () -> new PacketDistributor.TargetPoint(center.x, center.y, center.z, 48, server.dimension())),
+                                  new S2CDinosaurShockwavePacket(center.x, center.y, center.z, server.getBlockState(pos), 3, RADIUS));
+            server.playSound(null, pos, SoundEvents.DRAGON_FIREBALL_EXPLODE, SoundSource.PLAYERS, 1.0f, 0.8f);
         }
     }
 
