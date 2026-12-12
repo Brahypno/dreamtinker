@@ -20,12 +20,14 @@
     "compat.goety.SEHelperMixin",
     "compat.goety.SwordProjectileMixin",
     "compat.legendary_monsters.LMannLeggingsMixin",
+    "compat.legendary_monsters.LMannChestplateMixin",
     "compat.malum.EdgeOfDeliveranceItemMixin",
     "compat.malum.HiddenTagRegistryMixin",
     "compat.malum.SpiritInfusionRecipeBuilderAccessor",
     "compat.malum.SpiritInfusionRecipeBuilderResultMixin"
   ],
   "client": [
+    "compat.legendary_monsters.LMannChestplateAccessor",
     "compat.ars_nouveau.AlterationTableRendererMixin",
     "compat.ars_nouveau.GuiSpellBookAccessor",
     "compat.ars_nouveau.ArmorUpgradeRecipeCategoryMixin"

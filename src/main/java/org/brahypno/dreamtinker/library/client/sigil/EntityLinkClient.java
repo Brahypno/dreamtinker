@@ -10,6 +10,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -19,6 +20,7 @@ import net.minecraftforge.fml.common.Mod;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.library.client.DTRenderTypes;
 import org.brahypno.dreamtinker.library.client.DeathShredderVfx;
+import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilatorArmorVisuals;
 import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.joml.Matrix4f;
 
@@ -109,11 +111,16 @@ public final class EntityLinkClient {
             case DUSK -> 17;
             case SIGNET_FROST, SIGNET_SOLAR -> 16;
             case SOUL_RAGE -> 20;
+            case ANNIHILATOR_SUPERNOVA -> 10;
             default -> DURATION;
         });
         for (Link link : ACTIVE){
             if (link.motes != null)
                 moveSoulMotes(minecraft.particleEngine, level, link, now - link.start);
+            if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA
+                && level.getEntity(link.from.entityId()) instanceof Player player){
+                AnnihilatorArmorVisuals.spawnShell(player);
+            }
         }
     }
 
@@ -136,6 +143,8 @@ public final class EntityLinkClient {
         }
         boolean reduced = minecraft.options.particles().get() != ParticleStatus.ALL;
         for (Link link : ACTIVE){
+            if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA)
+                continue;
             float partialTick = event.getPartialTick();
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= DURATION)

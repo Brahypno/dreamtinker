@@ -1,6 +1,7 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.Compat.legendary_monsters;
 
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -9,7 +10,10 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.fml.ModList;
+import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.registries.ForgeRegistries;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
@@ -24,6 +28,7 @@ import slimeknights.tconstruct.library.tools.stat.ToolStats;
 import slimeknights.tconstruct.tools.data.ModifierIds;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 public class annihilatorArmorPower extends NoLevelsModifier implements InventoryTickModifierHook {
@@ -44,9 +49,22 @@ public class annihilatorArmorPower extends NoLevelsModifier implements Inventory
         if (item == null)
             return;
 
-        item.inventoryTick(stack, level, entity, slotId, selected);
-        if (slot == EquipmentSlot.CHEST && entity instanceof Player player)
-            item.onArmorTick(stack, level, player);
+        if (slot != EquipmentSlot.CHEST){
+            item.inventoryTick(stack, level, entity, slotId, selected);
+            return;
+        }
+        if (!(level instanceof ServerLevel server) || !(entity instanceof Player player) || !player.isAlive())
+            return;
+        if (player.getHealth() > player.getMaxHealth() * 0.5F || player.getCooldowns().isOnCooldown(item))
+            return;
+        item.onArmorTick(stack, server, player);
+        if (player.getCooldowns().isOnCooldown(item)){
+            var anchor = S2CEntityLink.Endpoint.of(player);
+            var point = anchor.position();
+            var effect = new S2CEntityLink(S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA, List.of(anchor), anchor);
+            DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                    () -> new PacketDistributor.TargetPoint(point.x, point.y, point.z, 40, server.dimension())), effect);
+        }
     }
 
     private static void resolve() {
