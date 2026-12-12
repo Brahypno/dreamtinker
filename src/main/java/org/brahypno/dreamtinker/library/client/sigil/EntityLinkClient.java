@@ -63,6 +63,8 @@ public final class EntityLinkClient {
                     spawnCoronaEmbers(level, source.position(), message.recipient().position().subtract(source.position()));
                 if (message.style() == S2CEntityLink.Style.CROSSING_BURST)
                     CrossingVfx.spawnBurstSnow(level, source.position());
+                if (message.style() == S2CEntityLink.Style.SOUL_RAGE)
+                    SoulRageVfx.spawnWisps(level, source.position());
                 ACTIVE.add(new Link(source, message.recipient(), message.style(), now, motes));
             }
         }
@@ -95,6 +97,7 @@ public final class EntityLinkClient {
             case SUNLESS -> CORONA_DURATION;
             case DUSK -> 17;
             case SIGNET_FROST, SIGNET_SOLAR -> 16;
+            case SOUL_RAGE -> 20;
             default -> DURATION;
         });
         for (Link link : ACTIVE){
@@ -122,6 +125,12 @@ public final class EntityLinkClient {
             if (age < 0 || age >= DURATION)
                 continue;
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
+            if (link.style == S2CEntityLink.Style.SOUL_RAGE){
+                if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer && wearer.isAlive()){
+                    SoulRageVfx.render(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from, wearer, age);
+                }
+                continue;
+            }
             if (link.style.isRainbow()){
                 if (from.lengthSqr() <= 40 * 40){
                     Entity wearer = level.getEntity(link.from.entityId());
