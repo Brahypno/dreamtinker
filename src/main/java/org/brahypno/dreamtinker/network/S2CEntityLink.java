@@ -33,7 +33,13 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         COLLAPSE_EXIT,
         COLLAPSE_FROST,
         COLLAPSE_FIRE,
-        OBOL_EXECUTION;
+        OBOL_EXECUTION,
+        RAINBOW_BLOCK,
+        RAINBOW_SETTLE;
+
+        public boolean isRainbow() {
+            return this == RAINBOW_BLOCK || this == RAINBOW_SETTLE;
+        }
 
         public boolean isCollapseTransition() {
             return this == COLLAPSE_ENTER || this == COLLAPSE_EXIT;

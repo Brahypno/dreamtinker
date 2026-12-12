@@ -49,6 +49,8 @@ public final class EntityLinkClient {
                     ACTIVE.removeIf(link -> link.style.isPupalOmen() && sameEndpoint(link.from, source));
                 if (message.style().isCollapseTransition())
                     ACTIVE.removeIf(link -> link.style.isCollapseTransition() && sameEndpoint(link.from, source));
+                if (message.style().isRainbow())
+                    ACTIVE.removeIf(link -> link.style.isRainbow() && sameEndpoint(link.from, source));
                 Particle[] motes = null;
                 if (message.style() == S2CEntityLink.Style.SOUL_BLESSING){
                     Minecraft minecraft = Minecraft.getInstance();
@@ -120,6 +122,15 @@ public final class EntityLinkClient {
             if (age < 0 || age >= DURATION)
                 continue;
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
+            if (link.style.isRainbow()){
+                if (from.lengthSqr() <= 40 * 40){
+                    Entity wearer = level.getEntity(link.from.entityId());
+                    double load = link.to.position().y - link.from.position().y;
+                    RainbowCatcherVfx.render(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from,
+                                             wearer, partialTick, age, load, link.style == S2CEntityLink.Style.RAINBOW_SETTLE);
+                }
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.OBOL_EXECUTION){
                 if (from.lengthSqr() <= 40 * 40){
                     Vec3 facing = link.to.position().subtract(link.from.position()).normalize();
