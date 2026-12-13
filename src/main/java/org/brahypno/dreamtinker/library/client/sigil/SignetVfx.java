@@ -1,6 +1,7 @@
 package org.brahypno.dreamtinker.library.client.sigil;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -47,15 +48,18 @@ final class SignetVfx {
         Vec3 across = new Vec3(-facing.z, 0, facing.x);
         double radius = target == null ? 0.32 : target.getBbWidth() * 0.5;
         double scale = Mth.clamp(target == null ? 1 : target.getBbHeight() / 1.9, 0.65, 1.55);
-        SigilPlane plane = new SigilPlane(center.add(facing.scale(radius + 0.17)), across, facing, scale);
+        SigilPlane plane = new SigilPlane(center.add(facing.scale(radius + 0.17)), across, facing, new Vec3(0, 1, 0), scale);
         switch (style) {
             case SIGNET_FROST -> drawFrost(out, matrix, plane, age);
             case SIGNET_SOLAR -> drawEclipse(out, matrix, plane, age);
             case DOOM_TRACK -> {
-                Vec3 view = plane.center.scale(-1).multiply(1, 0, 1).normalize();
-                if (view.lengthSqr() < 1e-5)
-                    view = facing;
-                var billboard = new SigilPlane(plane.center, new Vec3(-view.z, 0, view.x), view, Math.min(scale, 1.15));
+                var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+                Vec3 left = new Vec3(camera.getLeftVector());
+                Vec3 up = new Vec3(camera.getUpVector());
+                // Keep the cloud outside the hitbox even when the attacker is directly overhead.
+                double vertical = target == null ? radius : target.getBbHeight() * (facing.y > 0 ? 0.35 : 0.65);
+                double offset = Mth.lerp(facing.y * facing.y, radius, vertical) + 0.17;
+                var billboard = new SigilPlane(center.add(facing.scale(offset)), left, facing, up, Math.min(scale, 1.15));
                 drawRuin(out, matrix, billboard, age);
             }
             default -> {}
@@ -219,9 +223,9 @@ final class SignetVfx {
 
     private record AngleSpan(double start, double end) {}
 
-    private record SigilPlane(Vec3 center, Vec3 across, Vec3 facing, double scale) {
+    private record SigilPlane(Vec3 center, Vec3 across, Vec3 facing, Vec3 up, double scale) {
         Vec3 at(double x, double y, double depth) {
-            return center.add(across.scale(x * scale)).add(facing.scale(depth * scale)).add(0, y * scale, 0);
+            return center.add(across.scale(x * scale)).add(facing.scale(depth * scale)).add(up.scale(y * scale));
         }
     }
 }

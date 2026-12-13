@@ -50,7 +50,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         WOLF_MATERIAL_CHANGE,
         ARROW_HARVEST,
         DOOM_TRACK,
-        OPHELIA;
+        OPHELIA,
+        DESPAIR_RAIN;
 
         public boolean isRainbow() {
             return this == RAINBOW_BLOCK || this == RAINBOW_SETTLE;

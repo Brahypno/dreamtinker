@@ -18,7 +18,7 @@ final class PupalOmenVfx {
     private PupalOmenVfx() {}
 
     static void render(VertexConsumer out, Matrix4f matrix, Vec3 torso, LivingEntity wearer, float partialTick,
-                       float age, S2CEntityLink.Style style) {
+                       float age, S2CEntityLink.Style style, boolean firstPerson) {
         boolean molted = style == S2CEntityLink.Style.OMEN_SCALE_MOLT || style == S2CEntityLink.Style.OMEN_WING_MOLT;
         boolean scale = style == S2CEntityLink.Style.OMEN_SCALE || style == S2CEntityLink.Style.OMEN_SCALE_MOLT;
         float progress = molted ? age : Math.min(age * 1.4f, 1);
@@ -30,10 +30,42 @@ final class PupalOmenVfx {
         float yaw = Mth.rotLerp(partialTick, wearer.yBodyRotO, wearer.yBodyRot);
         Vec3 forward = Vec3.directionFromRotation(0, yaw);
         Vec3 right = new Vec3(-forward.z, 0, forward.x);
+        if (scale && firstPerson){
+            drawInnerShell(out, matrix, forward, right, grow, molted, alpha);
+            return;
+        }
         if (scale)
             drawShell(out, matrix, torso, forward, right, wearer.getBbWidth(), grow, molted, alpha);
         else
             drawWings(out, matrix, torso, forward, right, wearer.getBbWidth(), grow, fade, molted, alpha);
+    }
+
+    private static void drawInnerShell(VertexConsumer out, Matrix4f matrix, Vec3 forward, Vec3 right,
+                                       double grow, boolean molted, int alpha) {
+        // A concave lining with staggered seams. The lip dips at the front of the collar.
+        int count = 18;
+        for (int row = 0; row < (molted ? 3 : 2); row++){
+            double radius = 0.54 - row * 0.045;
+            for (int i = 0; i < count; i++){
+                double angle = (i + row * 0.5) * Math.PI * 2 / count;
+                Vec3 normal = forward.scale(Math.cos(angle)).add(right.scale(Math.sin(angle)));
+                Vec3 across = right.scale(Math.cos(angle)).subtract(forward.scale(Math.sin(angle)));
+                double lip = -0.19 - 0.17 * Math.cos(angle) - row * 0.21 - 0.22 * (1 - grow);
+                double half = radius * Math.tan(Math.PI / count);
+                Vec3 rim = normal.scale(radius).add(0, lip, 0);
+                Vec3 left = rim.subtract(across.scale(half));
+                Vec3 end = rim.add(across.scale(half));
+                Vec3 fold = normal.scale(-0.032).add(0, -0.05, 0);
+                Vec3 low = normal.scale(-0.045).add(0, -0.28, 0);
+                int shade = (i + row) % 2 == 0 ? 0x78502E : 0x70452A;
+                quad(out, matrix, left.add(fold), end.add(fold), end.add(low), left.add(low), shade, alpha);
+                quad(out, matrix, left, end, end.add(fold), left.add(fold), SHELL.face(), alpha);
+                Vec3 bevel = normal.scale(0.018).add(0, 0.012, 0);
+                quad(out, matrix, left, end, end.add(bevel), left.add(bevel), SHELL_RIM.top(), alpha);
+                Vec3 seam = across.scale(0.012);
+                quad(out, matrix, left.add(fold), left.add(fold).add(seam), left.add(low).add(seam), left.add(low), 0x492919, alpha);
+            }
+        }
     }
 
     private static void drawShell(VertexConsumer out, Matrix4f matrix, Vec3 torso, Vec3 forward, Vec3 right,

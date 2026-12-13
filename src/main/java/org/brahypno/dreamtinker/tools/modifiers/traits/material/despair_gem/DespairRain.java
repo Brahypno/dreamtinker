@@ -6,6 +6,9 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraftforge.network.PacketDistributor;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.library.modifiers.EsotericismTinkerHook;
 import org.brahypno.esotericismtinker.library.modifiers.hook.LivingHealHealHook;
 import org.brahypno.esotericismtinker.utils.ETHelper;
@@ -24,6 +27,7 @@ import slimeknights.tconstruct.library.tools.context.ToolAttackContext;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import slimeknights.tconstruct.shared.TinkerAttributes;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 
@@ -52,6 +56,12 @@ public class DespairRain extends Modifier implements MeleeDamageModifierHook, Me
     public void afterMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damageDealt) {
         LivingEntity victim = ETHelper.getLivingTarget(context.getTarget());
         if (null != victim){
+            if (context.isCritical() && damageDealt > 0 && !victim.level().isClientSide){
+                var target = S2CEntityLink.Endpoint.of(victim);
+                DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> victim),
+                                      new S2CEntityLink(S2CEntityLink.Style.DESPAIR_RAIN, List.of(target),
+                                                        S2CEntityLink.Endpoint.fixed(victim.position())));
+            }
             AttributeInstance attr_instance = victim.getAttribute(Attributes.MAX_HEALTH);
             if (null != attr_instance){
                 UUID uuid = UUID.nameUUIDFromBytes((this.getId() + "." + Attributes.MAX_HEALTH.getDescriptionId()).getBytes());

@@ -5,6 +5,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
@@ -103,6 +107,7 @@ public final class EntityLinkClient {
         return switch (style) {
             case DOOM_RAY -> 15;
             case SUNLESS -> CORONA_DURATION;
+            case DESPAIR_RAIN -> 14;
             case OPHELIA -> OPHELIA_DURATION;
             case DUSK -> 17;
             case SIGNET_FROST, SIGNET_SOLAR, DOOM_TRACK -> 16;
@@ -172,6 +177,18 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.DESPAIR_RAIN){
+                Vec3 feet = link.to.position().subtract(camera);
+                if (feet.lengthSqr() <= 40 * 40){
+                    Entity target = level.getEntity(link.from.entityId());
+                    double width = target == null ? 0.6 : target.getBbWidth();
+                    double height = target == null ? 1.8 : target.getBbHeight();
+                    Vec3 right = Vec3.directionFromRotation(0, event.getCamera().getYRot() + 90);
+                    drawDespairRain(buffer.getBuffer(RAIN), matrix, feet, right,
+                                    width, height, age, reduced);
+                }
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.OPHELIA){
                 Vec3 from = link.from.position().subtract(camera);
                 if (from.lengthSqr() <= 40 * 40)
@@ -219,7 +236,8 @@ public final class EntityLinkClient {
             if (link.style.isPupalOmen()){
                 if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer && wearer.isAlive()){
                     var core = buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE);
-                    PupalOmenVfx.render(core, matrix, from, wearer, partialTick, age / DURATION, link.style);
+                    PupalOmenVfx.render(core, matrix, from, wearer, partialTick, age / DURATION, link.style,
+                                         wearer == event.getCamera().getEntity() && !event.getCamera().isDetached());
                 }
                 continue;
             }
@@ -292,6 +310,7 @@ public final class EntityLinkClient {
                 draw(core, matrix, curve, 1, 0.013, colors.thread, 0.65, segments);
             }
         }
+        buffer.endBatch(RAIN);
         buffer.endBatch(DTRenderTypes.NARCISSUS_SIGIL_CORE);
     }
 
@@ -320,6 +339,35 @@ public final class EntityLinkClient {
         }
     }
 
+    private static final RenderType RAIN = RenderType.entityTranslucentEmissive(new ResourceLocation("minecraft", "textures/environment/rain.png"));
+
+    private static void drawDespairRain(VertexConsumer out, Matrix4f matrix, Vec3 feet, Vec3 right,
+                                        double width, double height, float age, boolean reduced) {
+        Vec3 forward = new Vec3(-right.z, 0, right.x);
+        double radius = Mth.clamp(width * 0.5 + 0.43, 0.65, 1.65);
+        float top = (float) (height + 1.1);
+        int alpha = (int) (255 * Mth.clamp(Math.min(age / 2, (14 - age) / 4), 0, 1));
+        // Use the same 1:4 texture scale as vanilla precipitation, with separate scroll phases.
+        int layers = reduced ? 3 : 5;
+        for (int i = 0; i < layers; i++){
+            double depth = 1.7 * i / (layers - 1) - 0.85;
+            Vec3 center = feet.add(forward.scale(depth * radius));
+            Vec3 side = right.scale(radius * Math.sqrt(1 - depth * depth));
+            Vec3 left = center.subtract(side);
+            Vec3 end = center.add(side);
+            float v = i * 0.37f - age * (0.075f + i * 0.007f);
+            float u = (float) side.length() * 2;
+            rainVertex(out, matrix, left, 0, v, alpha);
+            rainVertex(out, matrix, end, u, v, alpha);
+            rainVertex(out, matrix, end.add(0, top, 0), u, v - top / 4, alpha);
+            rainVertex(out, matrix, left.add(0, top, 0), 0, v - top / 4, alpha);
+        }
+    }
+
+    private static void rainVertex(VertexConsumer out, Matrix4f matrix, Vec3 p, float u, float v, int alpha) {
+        out.vertex(matrix, (float) p.x, (float) p.y, (float) p.z).color(255, 24, 35, alpha).uv(u, v)
+           .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT).normal(0, 1, 0).endVertex();
+    }
     private static final String[] PETAL = {
             "  111  11 ",
             " 122211221",
@@ -508,6 +556,8 @@ public final class EntityLinkClient {
         Vec3 to = position(level, link.to, 1);
         Vec3 delta = to.subtract(from);
         Vec3 across = new Vec3(-delta.z, 0, delta.x).normalize();
+        if (across.lengthSqr() == 0)
+            across = new Vec3(1, 0, 0);
         for (int mote = 0; mote < link.motes.length; mote++){
             long elapsed = age - 1 - mote * 2;
             if (elapsed < 0 || elapsed >= SOUL_FLIGHT_TICKS)
