@@ -4,7 +4,10 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
@@ -35,30 +38,38 @@ public class ouroboric_hourglass extends Modifier implements ModifyDamageModifie
     @Override
     public float modifyDamageTaken(IToolStackView tool, ModifierEntry modifier, EquipmentContext context, EquipmentSlot slotType, DamageSource source, float amount, boolean isDirectDamage) {
         int level = SlotInChargeModule.getLevel(context.getTinkerData(), SLOT_KEY, slotType);
-        if (0 < level){
-            // 基数：装备者的最大生命值
-            float Base = context.getEntity().getMaxHealth();
-            // 参数
-            float p = 0.8f;
-            Double X = OuroboricHourglassMultiply.get();
-            float final_amount = amount;
-            for (int i = 0; i < level; i++) {
-                if (amount <= Base){
-                    // 小于等于基数：放大段
-                    final_amount = Base * (float) Math.pow(final_amount / Base, p);
-                }else if (amount <= X * Base){
-                    // 基数到 X 倍之间：平滑线性减伤
-                    float slope = (float) ((float) Math.log(final_amount / Base) / (X - 1));
-                    final_amount = Base + (amount - Base) * slope;
-                }else {
-                    // 超过 X 倍：对数压制
-                    final_amount = ((float) Math.log(final_amount / Base / X));
-                }
-            }
-            return final_amount;
-        }
+        var wearer = context.getEntity();
+        float maxHealth = wearer.getMaxHealth();
+        if (level <= 0 || amount <= 0 || !Float.isFinite(amount) || maxHealth <= 0 || !Float.isFinite(maxHealth))
+            return amount;
 
-        return amount;
+        // The configured threshold can be zero. The log branch must start at or above max health.
+        double threshold = Math.max(1.0, OuroboricHourglassMultiply.get());
+        float damage = amount;
+        for (int i = 0; i < level; i++){
+            // Each level selects its branch from the previous level's result.
+            float next = applyLevel(damage, maxHealth, threshold);
+            if (next == damage)
+                break;
+            damage = next;
+        }
+        if (!wearer.level().isClientSide && damage != amount){
+            var style = damage > amount ? S2CEntityLink.Style.HOURGLASS_AMPLIFY
+                        : amount > threshold * maxHealth ? S2CEntityLink.Style.HOURGLASS_LOG : S2CEntityLink.Style.HOURGLASS_REDUCE;
+            var center = S2CEntityLink.Endpoint.of(wearer);
+            DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> wearer),
+                                  new S2CEntityLink(style, List.of(center), center));
+        }
+        return damage;
+    }
+
+    private static float applyLevel(float damage, float maxHealth, double threshold) {
+        double ratio = (double) damage / maxHealth;
+        if (damage <= maxHealth)
+            return (float) (maxHealth * Math.pow(ratio, 0.8f));
+        if (damage <= threshold * maxHealth)
+            return (float) (maxHealth + (damage - maxHealth) * Math.log(ratio) / (threshold - 1));
+        return (float) Math.log(damage / (threshold * maxHealth));
     }
 
     public boolean isNoLevels() {return false;}

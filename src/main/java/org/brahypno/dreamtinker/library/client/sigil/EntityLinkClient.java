@@ -83,6 +83,8 @@ public final class EntityLinkClient {
                     ACTIVE.removeIf(link -> link.style.isCollapseTransition() && sameEndpoint(link.from, source));
                 if (message.style().isRainbow())
                     ACTIVE.removeIf(link -> link.style.isRainbow() && sameEndpoint(link.from, source));
+                if (message.style().isHourglass())
+                    ACTIVE.removeIf(link -> link.style.isHourglass() && sameEndpoint(link.from, source));
                 if (message.style().isDew())
                     ACTIVE.removeIf(link -> link.style.isDew() && sameEndpoint(link.from, source));
                 if (message.style().isOathMark())
@@ -120,6 +122,8 @@ public final class EntityLinkClient {
             case OATH_FRACTURE -> 14;
             case DESPAIR_RAIN, DEW_BURST -> 14;
             case OPHELIA -> OPHELIA_DURATION;
+            case HOURGLASS_AMPLIFY -> 12;
+            case HOURGLASS_REDUCE -> 16;
             case DUSK -> 17;
             case SIGNET_FROST, SIGNET_SOLAR, DOOM_TRACK -> 16;
             case SOUL_RAGE -> 20;
@@ -207,6 +211,17 @@ public final class EntityLinkClient {
                 continue;
             }
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
+            if (link.style.isHourglass()){
+                if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer){
+                    boolean first = event.getCamera().getEntity() == wearer && !event.getCamera().isDetached();
+                    Vec3 right = first ? new Vec3(-1, 0, 0) : Vec3.directionFromRotation(0, event.getCamera().getYRot() + 90);
+                    Vec3 center = first ? new Vec3(0, 0, 0.72) : from.add(0, -wearer.getBbHeight() * 0.1, 0);
+                    Matrix4f plane = first ? new Matrix4f(matrix).rotate(event.getCamera().rotation()) : matrix;
+                    drawHourglass(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), plane, center, right,
+                                  link.style, age / duration(link.style), first, reduced);
+                }
+                continue;
+            }
             if (link.style.isDew()){
                 if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer)
                     DewVfx.render(buffer, event.getPoseStack(), from, wearer, partialTick, age,
@@ -519,6 +534,35 @@ public final class EntityLinkClient {
         double minuteHand = -1.19 + Math.min(age, 2) * 0.60 + collapse * 0.33;
         clockQuad(out, matrix, origin, right, minuteHand - 0.055, minuteHand + 0.055, handReach * 0.83, 0, 0xFFF0BA, alpha);
         clockQuad(out, matrix, origin, right, -2.82 - collapse * 0.44, -2.65 - collapse * 0.44, handReach * 0.50, 0, 0xFFD384, alpha);
+    }
+
+    private static void drawHourglass(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 right, S2CEntityLink.Style style,
+                                      float progress, boolean first, boolean reduced) {
+        boolean expand = style == S2CEntityLink.Style.HOURGLASS_AMPLIFY;
+        boolean deep = style == S2CEntityLink.Style.HOURGLASS_LOG;
+        double sweep = 1 - (1 - progress) * (1 - progress);
+        double open = expand ? sweep : 1 - sweep;
+        double turn = (expand ? 1 : deep ? -3 : -1.5) * sweep;
+        double scale = first ? 0.71 : 1;
+        int alpha = (int) ((first ? 165 : 245) * Math.min(1, 3 * (1 - progress)));
+        int edge = expand ? 0xFF9157 : 0x6ED0DE;
+        int light = expand ? 0xFFDB90 : 0xD6FFFA;
+        for (int i = 0; i < 12; i++){
+            double a = turn + i * Math.PI / 6;
+            if (first && Math.abs(Math.cos(a + 0.2)) < 0.58)
+                continue;
+            double r = scale * (0.84 + open * (deep ? 0.60 : 0.39) + 0.08 * Math.sin(a * 2 - turn * 2.5));
+            double length = 0.47 - open * (0.12 + (i % 3) * 0.06);
+            double seam = r - scale * 0.038;
+            clockQuad(out, matrix, center, right, a + 0.064, a + length, seam, r - scale * 0.082, 0x281B26, alpha);
+            clockQuad(out, matrix, center, right, a + 0.064, a + length, r, seam, edge, alpha);
+            clockQuad(out, matrix, center, right, a, a + 0.064, r + scale * 0.035,
+                      r - scale * (i % 3 == 0 ? 0.15 : 0.09), light, alpha);
+            if (deep && !reduced){
+                double inner = r - scale * (0.18 + 0.13 * open);
+                clockQuad(out, matrix, center, right, a - 0.3, a + 0.12, inner, inner - scale * 0.048, light, alpha * 2 / 3);
+            }
+        }
     }
 
     private static void drawRebirthClock(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 facing, float age) {
