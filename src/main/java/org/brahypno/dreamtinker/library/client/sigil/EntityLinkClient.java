@@ -120,8 +120,53 @@ public final class EntityLinkClient {
         }
     }
 
+    private static void cinderStrike(VertexConsumer out, Matrix4f matrix, Vec3 impact, float age) {
+        Vec3 facing = impact.normalize().reverse();
+        Vec3 right = new Vec3(-facing.z, 0, facing.x).normalize();
+        if (right.lengthSqr() == 0)
+            right = new Vec3(1, 0, 0);
+        Vec3 up = right.cross(facing);
+        Vec3 center = impact.add(facing.scale(Math.min(0.42, impact.length() * 0.2)));
+        // A short downward blow, followed by a compact flash at the point of contact.
+        double drop = Mth.clamp(age / 2.0, 0, 1);
+        double fade = 1 - Mth.clamp((age - 2) / 5.0, 0, 1);
+        Vec3 tip = center.add(up.scale(0.72 * (1 - drop * drop)));
+        Vec3 top = tip.add(up.scale(0.79 * fade));
+        rayRibbon(out, matrix, top, tip, right.scale(0.115 * fade), 0xFF5316, (int) (220 * fade));
+        rayRibbon(out, matrix, top.lerp(tip, 0.18), tip, right.scale(0.054 * fade), 0xFFF4AF, (int) (255 * fade));
+        if (age < 2)
+            return;
+        double burst = Math.min(1, (age - 1) / 2.0) * fade;
+        for (int i = 0; i < 4; i++){
+            double angle = Math.PI * (i * 0.5 + 0.25);
+            Vec3 axis = right.scale(Math.cos(angle)).add(up.scale(Math.sin(angle)));
+            Vec3 edge = axis.cross(facing);
+            Vec3 end = center.add(axis.scale(0.47 * burst));
+            rayRibbon(out, matrix, center, end, edge.scale(0.095 * burst), 0xFF791B, (int) (255 * fade));
+            rayRibbon(out, matrix, center, center.lerp(end, 0.76), edge.scale(0.058 * burst), 0xFFF9CA, (int) (255 * fade));
+        }
+    }
+
+    private static void cinderSparks(Minecraft minecraft, Vec3 point) {
+        ClientLevel level = minecraft.level;
+        int count = minecraft.options.particles().get() == ParticleStatus.ALL ? 14 : 5;
+        for (int i = 0; i < count; i++){
+            double x = level.random.nextGaussian() * 0.18;
+            double y = level.random.nextDouble() * 0.32;
+            double z = level.random.nextGaussian() * 0.18;
+            if (i % 3 == 0){
+                level.addParticle(ParticleTypes.SMALL_FLAME, point.x, point.y, point.z, x, y, z);
+            }else {
+                Particle spark = minecraft.particleEngine.createParticle(ParticleTypes.CRIT, point.x, point.y, point.z, x, y, z);
+                if (spark != null)
+                    spark.setColor(1, 0.58f + level.random.nextFloat() * 0.35f, 0.14f);
+            }
+        }
+    }
+
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
+            case CINDER_CASCADE -> 7;
             case ECHO_DEFENCE -> 6;
             case RAINBOW_LIGHTS -> 13;
             case DOOM_RAY -> 15;
@@ -165,6 +210,8 @@ public final class EntityLinkClient {
         FoundationHarvestVfx.tick(level, now);
         ACTIVE.removeIf(link -> now - link.start >= duration(link.style));
         for (Link link : ACTIVE){
+            if (link.style == S2CEntityLink.Style.CINDER_CASCADE && now - link.start == 2)
+                cinderSparks(minecraft, link.from.position().add(0, 0.25, 0));
             if (link.style == S2CEntityLink.Style.ECHO_DEFENCE){
                 long age = now - link.start;
                 if (age == 1 || age == 3 || (age == 5 && minecraft.options.particles().get() == ParticleStatus.ALL)){
@@ -209,6 +256,12 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.CINDER_CASCADE){
+                Vec3 impact = link.from.position().add(0, 0.25, 0).subtract(camera);
+                if (impact.lengthSqr() <= 40 * 40)
+                    cinderStrike(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, impact, age);
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.DESPAIR_RAIN){
                 Vec3 feet = link.to.position().subtract(camera);
                 if (feet.lengthSqr() <= 40 * 40){

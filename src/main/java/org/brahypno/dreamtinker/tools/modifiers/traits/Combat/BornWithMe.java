@@ -1,6 +1,8 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.Combat;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -9,7 +11,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.common.ForgeMod;
+import net.minecraftforge.network.PacketDistributor;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.ETHelper;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.mantle.client.TooltipKey;
@@ -26,7 +32,10 @@ import slimeknights.tconstruct.library.tools.helper.ToolAttackUtil;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import slimeknights.tconstruct.library.tools.stat.ToolStats;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 public class BornWithMe extends Modifier implements MeleeDamageModifierHook, MeleeHitModifierHook, MonsterMeleeHitModifierHook, TooltipModifierHook {
     private float buff(int level) {
@@ -55,7 +64,29 @@ public class BornWithMe extends Modifier implements MeleeDamageModifierHook, Mel
             TooltipModifierHook.addPercentBoost(modifier.getModifier(), statName, buff(modifier.getLevel()), tooltip);
     }
 
-    private static final float HEALTH_RATIO_EPS = 1.0E-3F;
+    private static final double MIN_HEALTH_RATIO_GAP = 0.25;
+    private static final int MAX_CINDERS = 4;
+    private final Map<LivingEntity, List<S2CEntityLink.Endpoint>> pending = new WeakHashMap<>();
+
+    // Extra attacks may re-enter this hook. Batch confirmed contacts once per attacker.
+    private void queueCinder(ServerLevel level, LivingEntity attacker, S2CEntityLink.Endpoint contact) {
+        var contacts = pending.computeIfAbsent(attacker, owner -> {
+            var server = level.getServer();
+            var anchor = S2CEntityLink.Endpoint.of(owner);
+            server.tell(new TickTask(server.getTickCount(), () -> {
+                var hits = pending.remove(owner);
+                if (hits == null || hits.isEmpty())
+                    return;
+                Vec3 pos = anchor.position();
+                DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                        new PacketDistributor.TargetPoint(pos.x, pos.y, pos.z, 40, level.dimension())),
+                        new S2CEntityLink(S2CEntityLink.Style.CINDER_CASCADE, hits, anchor));
+            }));
+            return new ArrayList<>();
+        });
+        if (contacts.size() < MAX_CINDERS && contacts.stream().noneMatch(hit -> hit.entityId() == contact.entityId()))
+            contacts.add(contact);
+    }
 
     @Override
     public void afterMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damageDealt) {
@@ -64,9 +95,9 @@ public class BornWithMe extends Modifier implements MeleeDamageModifierHook, Mel
 
         if (null != victim && !level.isClientSide){
             LivingEntity attacker = context.getAttacker();
-            boolean is_born =
-                    victim.isDeadOrDying() || attacker.getHealth() / attacker.getMaxHealth() <= victim.getHealth() / victim.getMaxHealth() + HEALTH_RATIO_EPS;
-            if (is_born){
+            double attackerRatio = (double) attacker.getHealth() / attacker.getMaxHealth();
+            double victimRatio = (double) victim.getHealth() / victim.getMaxHealth();
+            if (victim.isDeadOrDying() || victimRatio >= attackerRatio + MIN_HEALTH_RATIO_GAP){
                 AttributeInstance reach = attacker.getAttribute(ForgeMod.ENTITY_REACH.get());
                 double range = null != reach ? reach.getValue() + 0.5 : 1.5;
                 if (range > 0){
@@ -81,10 +112,17 @@ public class BornWithMe extends Modifier implements MeleeDamageModifierHook, Mel
                                                                                         && !attacker.isAlliedTo(aoeTarget)
                                                                                         && (!(aoeTarget instanceof ArmorStand stand) || !stand.isMarker())
                     )) {
-                        if (aoeTarget.isAlive() && !aoeTarget.isRemoved())
+                        if (aoeTarget.isAlive() && !aoeTarget.isRemoved()){
+                            float health = aoeTarget.getHealth();
+                            float absorption = aoeTarget.getAbsorptionAmount();
+                            Vec3 center = aoeTarget.getBoundingBox().getCenter();
+                            Vec3 contact = aoeTarget.getBoundingBox().clip(attacker.getEyePosition(), center).orElse(center);
                             ToolAttackUtil.performAttack(tool,
                                                          ToolAttackContext.attacker(attacker).target(aoeTarget).cooldown(1).applyAttributes().extraAttack()
                                                                           .build());
+                            if (level instanceof ServerLevel server && (aoeTarget.getHealth() < health || aoeTarget.getAbsorptionAmount() < absorption))
+                                queueCinder(server, attacker, new S2CEntityLink.Endpoint(aoeTarget.getId(), contact));
+                        }
                         break;
                     }
                 }

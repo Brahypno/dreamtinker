@@ -846,7 +846,7 @@
   "modifier.dreamtinker.rainbow_lights.description": "Damage would be divided by 7, but deal extra 9 times damage with random type and same source. Higher level cause more types",
   "modifier.dreamtinker.born_with_me": "Cinder Cascade",
   "modifier.dreamtinker.born_with_me.flavor": "All born and ashen",
-  "modifier.dreamtinker.born_with_me.description": "When kill an entity or hit an entity has less health than you, perform a full extra attack to nearby entity. Each level increases the extra attack damage. Extra attack would light self and target, and deals damage to the attacker equal to 5% per level of the damage dealt by this extra attack.",
+  "modifier.dreamtinker.born_with_me.description": "If you kill your target or its health percentage is at least 25 percentage points higher than yours after the hit, strike another non-allied creature within reach. The extra attack deals more damage with each level and sets you and the second target on fire for 5 seconds. You take 5% of the damage dealt by the extra attack per level.",
   "modifier.dreamtinker.born_with_me.attack_damage": "damage if its extra attack",
   "modifier.dreamtinker.doom_track": "Doom Track",
   "modifier.dreamtinker.doom_track.flavor": "To advance, To crush, To declare, and to ruin all things.",
