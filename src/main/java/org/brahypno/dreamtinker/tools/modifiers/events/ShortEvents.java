@@ -1,6 +1,5 @@
 package org.brahypno.dreamtinker.tools.modifiers.events;
 
-import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -8,7 +7,6 @@ import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -26,7 +24,6 @@ import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.event.entity.player.CriticalHitEvent;
 import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.level.ExplosionEvent;
-import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -36,7 +33,6 @@ import org.brahypno.dreamtinker.common.DreamtinkerEffects;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.dreamtinker.tools.items.TNTArrow;
 import org.brahypno.dreamtinker.utils.EquippedModifierSnapshot;
-import org.brahypno.esotericismtinker.utils.MessagesUtil;
 import slimeknights.tconstruct.common.TinkerTags;
 import slimeknights.tconstruct.library.tools.helper.ModifierUtil;
 
@@ -44,7 +40,6 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.brahypno.dreamtinker.config.DreamtinkerCachedConfig.homunculusGiftDiscount;
-import static org.brahypno.dreamtinker.tools.modifiers.traits.Combat.SignalAxe.TAG_RIGHT_TIME;
 import static org.brahypno.esotericismtinker.utils.ETModifierCheck.ModifierInHand;
 
 @Mod.EventBusSubscriber(modid = Dreamtinker.MODID)
@@ -153,19 +148,9 @@ public class ShortEvents {
         menu.broadcastChanges();
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     static void onCritical(CriticalHitEvent event) {
-        if (event.getResult() != Event.Result.DENY){
-            LivingEntity living = event.getEntity();
-            if (0 < ModifierUtil.getPersistentInt(living.getItemBySlot(EquipmentSlot.MAINHAND), TAG_RIGHT_TIME, 0)){
-                if (event.getResult() != Event.Result.ALLOW){
-                    MessagesUtil.clientChat(Component.translatable("modifier.dreamtinker.signal_axe.critical")
-                                                     .withStyle(DreamtinkerModifiers.signal_axe.get().getDisplayName().getStyle()), false);
-                    event.setResult(Event.Result.ALLOW);
-                }
-                event.setDamageModifier(event.getDamageModifier() + 0.4f);
-            }
-        }
+        DreamtinkerModifiers.signal_axe.get().onCritical(event);
     }
 
     private static double getDetectionRadius(Mob mob) {
