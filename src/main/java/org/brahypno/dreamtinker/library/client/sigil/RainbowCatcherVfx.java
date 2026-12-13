@@ -62,6 +62,76 @@ final class RainbowCatcherVfx {
         }
     }
 
+    static void splitLight(VertexConsumer out, Matrix4f matrix, Vec3 impact, Vec3 attacker, Entity target,
+                           float age, boolean reduced, boolean first) {
+        // Observers see the same swing plane, fixed to the attack at impact.
+        Vec3 facing = first ? impact.normalize().reverse() : attacker.normalize();
+        if (facing.lengthSqr() == 0)
+            facing = new Vec3(0, 0, 1);
+        Vec3 right = new Vec3(-facing.z, 0, facing.x).normalize();
+        if (right.lengthSqr() == 0)
+            right = new Vec3(1, 0, 0);
+        Vec3 up = right.cross(facing);
+        double width = target == null ? 0.6 : target.getBbWidth();
+        double reach = Mth.clamp(width * 0.55 + 0.64, 0.8, 1.6);
+        double distance = first ? impact.length() : attacker.length();
+        double offset = first ? width * 0.62 + 0.08 : width * 0.5 + 0.04;
+        Vec3 center = impact.add(facing.scale(Math.min(distance * 0.45, offset)));
+        double turn = first && attacker.dot(right) > 0 ? -1 : 1;
+        Vec3 along = right.scale(0.83 * turn).add(up.scale(0.56));
+        Vec3 across = up.scale(0.83).subtract(right.scale(0.56 * turn));
+        double t = age / 13.0;
+        double head = Math.min(1, 0.08 + 3.1 * t);
+        double tail = 2 * t * t - 1;
+        int segments = reduced ? 10 : 22;
+        int alpha = (int) (255 * (1 - t * t));
+        // A single tapered arc. The hue shifts across its thickness as the highlight passes.
+        Vec3 previous = null;
+        Vec3 lastEdge = Vec3.ZERO;
+        float lastHue = 0;
+        for (int i = 0; i <= segments; i++){
+            double u = (double) i / segments;
+            double x = Mth.lerp(u, tail, head);
+            double curve = 0.23 - 0.34 * x * x + 0.18 * (t - 0.5);
+            Vec3 point = center.add(along.scale(x * reach)).add(across.scale(curve * reach));
+            double taper = 4 * u * (1 - u);
+            if (!first)
+                point = point.add(facing.scale(reach * (0.08 * x * x + 0.16 * x)));
+            Vec3 edge = across.scale(reach * taper * (0.24 - 0.16 * t));
+            float hue = (float) (0.77 - x * 0.44 - 0.36 * t + 0.06 * Math.sin(x * 5 + t * 7));
+            if (previous != null){
+                lightStrip(out, matrix, previous, point, lastEdge, edge, lastHue, hue, alpha);
+            }
+            previous = point;
+            lastEdge = edge;
+            lastHue = hue;
+        }
+    }
+
+    private static void lightStrip(VertexConsumer out, Matrix4f matrix, Vec3 a, Vec3 b, Vec3 da, Vec3 db,
+                                   float ha, float hb, int alpha) {
+        Vec3 backA = a.subtract(da);
+        Vec3 backB = b.subtract(db);
+        Vec3 midA = a.subtract(da.scale(0.32));
+        Vec3 midB = b.subtract(db.scale(0.32));
+        Vec3 lipA = a.add(da.scale(0.15));
+        Vec3 lipB = b.add(db.scale(0.15));
+        int ca = Mth.hsvToRgb(Mth.frac(ha), 0.77f, 1);
+        int cb = Mth.hsvToRgb(Mth.frac(hb), 0.77f, 1);
+        vertex(out, matrix, backA, Mth.hsvToRgb(Mth.frac(ha + 0.22f), 0.86f, 1), 0);
+        vertex(out, matrix, backB, Mth.hsvToRgb(Mth.frac(hb + 0.22f), 0.86f, 1), 0);
+        vertex(out, matrix, midB, cb, alpha);
+        vertex(out, matrix, midA, ca, alpha);
+        vertex(out, matrix, midA, ca, alpha);
+        vertex(out, matrix, midB, cb, alpha);
+        vertex(out, matrix, b, 0xFFFBEB, alpha);
+        vertex(out, matrix, a, 0xFFFBEB, alpha);
+        vertex(out, matrix, a, 0xFFFBEB, alpha);
+        vertex(out, matrix, b, 0xFFFBEB, alpha);
+        vertex(out, matrix, lipB, Mth.hsvToRgb(Mth.frac(hb - 0.14f), 0.52f, 1), alpha);
+        vertex(out, matrix, lipA, Mth.hsvToRgb(Mth.frac(ha - 0.14f), 0.52f, 1), alpha);
+    }
+
     private static Vec3 filmPoint(Vec3 center, double angle, double h, double radius, double halfHeight) {
         double profile = Math.sqrt(Math.max(0.12, 1 - h * h));
         double ripple = 1 + 0.045 * Math.sin(angle * 3 + h * 3);

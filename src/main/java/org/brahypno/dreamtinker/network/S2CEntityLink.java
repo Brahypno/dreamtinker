@@ -62,7 +62,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         HOURGLASS_LOG,
         OPEN_SOUL_REPAIR,
         OPEN_SOUL_RESCUE,
-        ECHO_DEFENCE;
+        ECHO_DEFENCE,
+        RAINBOW_LIGHTS;
 
         public boolean isOpenSoul() {
             return this == OPEN_SOUL_REPAIR || this == OPEN_SOUL_RESCUE;

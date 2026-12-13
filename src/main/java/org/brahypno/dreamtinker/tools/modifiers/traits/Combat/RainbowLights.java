@@ -3,9 +3,13 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.Combat;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.changelib.DamageHelper.DamageProbe;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
 import org.brahypno.dreamtinker.library.client.utils.model.RainbowTextUtil;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.Modifier;
@@ -17,6 +21,8 @@ import slimeknights.tconstruct.library.modifiers.hook.combat.MonsterMeleeHitModi
 import slimeknights.tconstruct.library.module.ModuleHookMap;
 import slimeknights.tconstruct.library.tools.context.ToolAttackContext;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
+
+import java.util.List;
 
 public class RainbowLights extends Modifier implements MeleeDamageModifierHook, MeleeHitModifierHook, MonsterMeleeHitModifierHook {
     Component myName = null;
@@ -38,13 +44,23 @@ public class RainbowLights extends Modifier implements MeleeDamageModifierHook, 
         Entity victim = context.getTarget();
         if (!victim.level().isClientSide){
             int inv = victim.invulnerableTime;
+            Vec3 impact = victim.getBoundingBox().getCenter();
+            boolean hit = false;
             for (int i = 0; i < 9 + modifier.getLevel() && victim.isAlive(); i++) {
                 DamageSource source =
                         DreamtinkerDamageTypes.randomSourceNotSame(victim.level().registryAccess(), context.makeDamageSource(), victim.level().random);
                 DamageProbe.clearDamageGuards(victim);
-                DamageProbe.damageHandler(victim, source, Theoretical_damage);
+                // Evaluate every strike, even after the first successful hit.
+                hit |= DamageProbe.damageHandler(victim, source, Theoretical_damage);
             }
             victim.invulnerableTime = inv;
+            if (hit){
+                var target = new S2CEntityLink.Endpoint(victim.getId(), impact);
+                var packet = new S2CEntityLink(S2CEntityLink.Style.RAINBOW_LIGHTS, List.of(target),
+                                               S2CEntityLink.Endpoint.of(context.getAttacker()));
+                DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                        new PacketDistributor.TargetPoint(impact.x, impact.y, impact.z, 32, victim.level().dimension())), packet);
+            }
         }
     }
 

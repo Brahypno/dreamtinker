@@ -123,6 +123,7 @@ public final class EntityLinkClient {
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
             case ECHO_DEFENCE -> 6;
+            case RAINBOW_LIGHTS -> 13;
             case DOOM_RAY -> 15;
             case SUNLESS -> CORONA_DURATION;
             case OATH_FRACTURE -> 14;
@@ -258,6 +259,16 @@ public final class EntityLinkClient {
             if (link.style == S2CEntityLink.Style.SOUL_RAGE){
                 if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer && wearer.isAlive()){
                     SoulRageVfx.render(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from, wearer, age);
+                }
+                continue;
+            }
+            if (link.style == S2CEntityLink.Style.RAINBOW_LIGHTS){
+                Vec3 impact = link.from.position().subtract(camera);
+                Entity target = level.getEntity(link.from.entityId());
+                if (impact.lengthSqr() <= 40 * 40){
+                    boolean first = !event.getCamera().isDetached() && event.getCamera().getEntity() == level.getEntity(link.to.entityId());
+                    RainbowCatcherVfx.splitLight(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, impact,
+                                                link.to.position().subtract(link.from.position()), target, age, reduced, first);
                 }
                 continue;
             }
