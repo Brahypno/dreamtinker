@@ -8,6 +8,7 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.esotericismtinker.utils.ETHelper;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
@@ -61,7 +62,7 @@ public class ForOath extends Modifier implements ProjectileHitModifierHook, Proj
 
     }
 
-    private static void consumeOathEvil(LivingEntity target, ServerPlayer player, int level) {
+    private void consumeOathEvil(LivingEntity target, ServerPlayer player, int level) {
         float evil = getOathEvil(target, player);
         if (evil <= 0.0F)
             return;
@@ -70,6 +71,8 @@ public class ForOath extends Modifier implements ProjectileHitModifierHook, Proj
         float consumed = Math.max(1.0F, evil * consumeRate);
 
         reduceOathEvil(target, player, consumed);
+        if (getId().equals(DreamtinkerModifiers.for_oath.getId()) && getOathEvil(target, player) < evil)
+            showOathMark(target, player, S2CEntityLink.Style.OATH_FRACTURE);
     }
 
     @Override

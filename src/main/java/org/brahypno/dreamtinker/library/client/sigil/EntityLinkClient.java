@@ -82,6 +82,8 @@ public final class EntityLinkClient {
                     ACTIVE.removeIf(link -> link.style.isCollapseTransition() && sameEndpoint(link.from, source));
                 if (message.style().isRainbow())
                     ACTIVE.removeIf(link -> link.style.isRainbow() && sameEndpoint(link.from, source));
+                if (message.style().isOathMark())
+                    ACTIVE.removeIf(link -> link.style.isOathMark() && sameEndpoint(link.from, source));
                 Particle[] motes = null;
                 if (message.style() == S2CEntityLink.Style.SOUL_BLESSING){
                     Minecraft minecraft = Minecraft.getInstance();
@@ -107,6 +109,7 @@ public final class EntityLinkClient {
         return switch (style) {
             case DOOM_RAY -> 15;
             case SUNLESS -> CORONA_DURATION;
+            case OATH_FRACTURE -> 14;
             case DESPAIR_RAIN -> 14;
             case OPHELIA -> OPHELIA_DURATION;
             case DUSK -> 17;
@@ -196,6 +199,12 @@ public final class EntityLinkClient {
                 continue;
             }
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
+            if (link.style.isOathMark()){
+                if (from.lengthSqr() <= 40 * 40)
+                    SignetVfx.drawOathMark(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from,
+                                           level.getEntity(link.from.entityId()), age, link.style == S2CEntityLink.Style.OATH_FRACTURE);
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.SOUL_RAGE){
                 if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer && wearer.isAlive()){
                     SoulRageVfx.render(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from, wearer, age);

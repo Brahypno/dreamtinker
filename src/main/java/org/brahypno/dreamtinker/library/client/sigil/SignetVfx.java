@@ -39,7 +39,55 @@ final class SignetVfx {
             new AngleSpan(-0.63, 0.34), new AngleSpan(0.73, 1.61), new AngleSpan(1.79, 2.82)
     };
 
+    private static final String[] OATH_CREST = {
+            "    111    ",
+            " 111242111 ",
+            "12233333221",
+            "12333433321",
+            "12324442321",
+            "12333433321",
+            " 123343321 ",
+            " 123343321 ",
+            "  1234321  ",
+            "   12321   ",
+            "    121    ",
+            "     1     "
+    };
+    private static final int[] OATH_COLORS = {0, 0x414568, 0xE4F7FF, 0x8087A6, 0x891F3F};
+    private static final int[] OATH_CRACK = {6, 6, 5, 5, 4, 5, 6, 5, 5, 6, 6, 5};
+
     private SignetVfx() {}
+
+    static void drawOathMark(VertexConsumer out, Matrix4f matrix, Vec3 center, Entity offender, float age, boolean fracture) {
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 left = new Vec3(camera.getLeftVector());
+        Vec3 up = new Vec3(camera.getUpVector());
+        double width = offender == null ? 0.6 : offender.getBbWidth();
+        double height = offender == null ? 1.8 : offender.getBbHeight();
+        double split = fracture ? Mth.clamp((age - 2) / 12, 0, 1) : 0;
+        double reveal = fracture ? 1 : Mth.clamp(age / 4, 0, 1);
+        double fade = fracture ? 1 - split * split : Mth.clamp((22 - age) / 6, 0, 1);
+        Vec3 anchor = center.subtract(left.scale(width * 0.5 + 0.43)).add(up.scale(height * 0.23 + 0.08 * reveal));
+        var plane = new SigilPlane(anchor, left, Vec3.ZERO, up, 0.047 * (0.75 + 0.25 * reveal));
+        for (int row = 0; row < OATH_CREST.length; row++){
+            String line = OATH_CREST[row];
+            for (int col = 0; col < line.length(); col++){
+                if (line.charAt(col) == ' ')
+                    continue;
+                int start = col;
+                int side = col < OATH_CRACK[row] ? -1 : 1;
+                while (col + 1 < line.length() && line.charAt(col + 1) == line.charAt(start)
+                       && (!fracture || (col != OATH_CRACK[row] && col + 1 != OATH_CRACK[row])))
+                    col++;
+                double x = start - 5.5 + side * split * (2.5 + row * 0.16);
+                double end = x + col - start + 1;
+                double y = 6 - row - split * split * (6 + side * 2);
+                int color = fracture && col == OATH_CRACK[row] ? 0xFFCB78 : OATH_COLORS[line.charAt(col) - '0'];
+                quad(out, matrix, plane.at(x, y, 0), plane.at(end, y, 0),
+                     plane.at(end, y - 1, 0), plane.at(x, y - 1, 0), color, (int) (245 * fade));
+            }
+        }
+    }
 
     static void render(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 facing, Entity target, float age,
                        S2CEntityLink.Style style) {

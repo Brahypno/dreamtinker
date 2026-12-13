@@ -337,8 +337,15 @@ public class OathGuardPaleSteelEvents {
 
         float oldValue = map.getFloat(key);
         float newValue = Mth.clamp(oldValue + amount, 0.0F, MAX_PALE_OATH_EVIL);
-
         map.putFloat(key, newValue);
+        if (newValue > oldValue && EquippedModifierSnapshot.has(guardian, DreamtinkerModifiers.for_oath.getId()))
+            showOathMark(offender, guardian, S2CEntityLink.Style.OATH_MARK);
+    }
+
+    public static void showOathMark(LivingEntity offender, ServerPlayer guardian, S2CEntityLink.Style style) {
+        // Evil is tracked separately for each guardian.
+        DNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> guardian),
+                              new S2CEntityLink(style, List.of(S2CEntityLink.Endpoint.of(offender)), S2CEntityLink.Endpoint.of(guardian)));
     }
 
     public static void reduceOathEvil(LivingEntity offender, ServerPlayer guardian, float amount) {

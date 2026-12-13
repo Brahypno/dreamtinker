@@ -51,7 +51,13 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         ARROW_HARVEST,
         DOOM_TRACK,
         OPHELIA,
-        DESPAIR_RAIN;
+        DESPAIR_RAIN,
+        OATH_MARK,
+        OATH_FRACTURE;
+
+        public boolean isOathMark() {
+            return this == OATH_MARK || this == OATH_FRACTURE;
+        }
 
         public boolean isRainbow() {
             return this == RAINBOW_BLOCK || this == RAINBOW_SETTLE;
