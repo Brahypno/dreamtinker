@@ -95,6 +95,11 @@ public final class EntityLinkClient {
                     int count = effect == null ? 2 : Math.min(4, effect.getAmplifier() + 2);
                     motes = new Particle[Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL ? count : 1];
                 }
+                if (message.style().isOpenSoul()){
+                    boolean rescue = message.style() == S2CEntityLink.Style.OPEN_SOUL_RESCUE;
+                    boolean full = Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL;
+                    motes = new Particle[rescue ? (full ? 12 : 4) : (full ? 3 : 1)];
+                }
                 if (message.style() == S2CEntityLink.Style.SOUL_BLESSING){
                     Minecraft minecraft = Minecraft.getInstance();
                     boolean fullDetail = minecraft.options.particles().get() == ParticleStatus.ALL
@@ -211,6 +216,11 @@ public final class EntityLinkClient {
                 continue;
             }
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
+            if (link.style.isOpenSoul()){
+                if (link.style == S2CEntityLink.Style.OPEN_SOUL_RESCUE && from.lengthSqr() <= 40 * 40)
+                    drawSoulSeal(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from, age < 16 ? 13 - age * 0.8f : (age - 16) * 2.2f);
+                continue;
+            }
             if (link.style.isHourglass()){
                 if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer){
                     boolean first = event.getCamera().getEntity() == wearer && !event.getCamera().isDetached();
@@ -625,19 +635,33 @@ public final class EntityLinkClient {
         Vec3 across = new Vec3(-delta.z, 0, delta.x).normalize();
         if (across.lengthSqr() == 0)
             across = new Vec3(1, 0, 0);
+        boolean rescue = link.style == S2CEntityLink.Style.OPEN_SOUL_RESCUE;
+        boolean repair = link.style == S2CEntityLink.Style.OPEN_SOUL_REPAIR;
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        boolean localRepair = repair && !camera.isDetached() && camera.getEntity() instanceof LivingEntity wearer
+                              && wearer.getId() == link.to.entityId();
         for (int mote = 0; mote < link.motes.length; mote++){
-            long elapsed = age - 1 - mote * 2;
+            long elapsed = age - 1 - (rescue ? mote / 4 : mote) * 2;
             if (elapsed < 0 || elapsed >= SOUL_FLIGHT_TICKS)
                 continue;
             double progress = (double) elapsed / SOUL_FLIGHT_TICKS;
-            Vec3 point = soulPath(from, to, across, progress, mote);
-            Vec3 next = soulPath(from, to, across, progress + 1.0 / SOUL_FLIGHT_TICKS, mote);
+            Vec3 point, next;
+            if (localRepair){
+                point = repairPath(camera, progress, mote);
+                next = repairPath(camera, progress + 1.0 / SOUL_FLIGHT_TICKS, mote);
+            }else if (link.style.isOpenSoul()){
+                point = returnPath(from, to, progress, mote, rescue);
+                next = returnPath(from, to, progress + 1.0 / SOUL_FLIGHT_TICKS, mote, rescue);
+            }else {
+                point = soulPath(from, to, across, progress, mote);
+                next = soulPath(from, to, across, progress + 1.0 / SOUL_FLIGHT_TICKS, mote);
+            }
             Particle particle = link.motes[mote];
             if (elapsed == 0 && particle == null){
-                boolean burden = link.style == S2CEntityLink.Style.BURDEN_BEARER;
-                particle = engine.createParticle(burden ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.SOUL, point.x, point.y, point.z, 0, 0, 0);
+                boolean flame = link.style == S2CEntityLink.Style.BURDEN_BEARER || repair || (rescue && mote % 2 == 0);
+                particle = engine.createParticle(flame ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.SOUL, point.x, point.y, point.z, 0, 0, 0);
                 if (particle != null){
-                    particle.scale(burden ? 0.85f : 1.35f - mote * 0.12f);
+                    particle.scale(flame ? 0.85f : rescue ? 1.25f : 1.35f - mote * 0.12f);
                     particle.setLifetime(SOUL_FLIGHT_TICKS - 1);
                     link.motes[mote] = particle;
                 }
@@ -647,6 +671,23 @@ public final class EntityLinkClient {
                 particle.setParticleSpeed(next.x - point.x, next.y - point.y, next.z - point.z);
             }
         }
+    }
+
+    private static Vec3 repairPath(net.minecraft.client.Camera camera, double progress, int mote) {
+        LivingEntity wearer = (LivingEntity) camera.getEntity();
+        double side = wearer.getMainArm() == net.minecraft.world.entity.HumanoidArm.RIGHT ? 1 : -1;
+        double arc = Math.sin(Math.PI * progress);
+        double x = 0.32 + 0.27 * progress + (mote - 1) * 0.17 * (1 - progress);
+        double y = -0.34 + 0.33 * arc - 0.06 * mote;
+        return camera.getPosition().add(camera.getNearPlane().getPointOnPlane((float) (x * side), (float) y).scale(32 - 18 * progress));
+    }
+
+    private static Vec3 returnPath(Vec3 from, Vec3 to, double progress, int mote, boolean rescue) {
+        double angle = mote * (rescue ? Math.PI / 2 : Math.PI * 2 / 3) + (rescue ? mote / 4 * 0.54 : 0) + progress * 2.1;
+        double radius = (rescue ? 2.15 : 1.2) * (1 - progress * progress);
+        double height = (rescue ? (mote / 4 - 1) * 0.85 : -0.62) * (1 - progress);
+        return from.lerp(to, progress).add(Math.cos(angle) * radius, height + 0.28 * Math.sin(Math.PI * progress),
+                                           Math.sin(angle) * radius);
     }
 
     private static Vec3 soulPath(Vec3 from, Vec3 to, Vec3 across, double progress, int mote) {

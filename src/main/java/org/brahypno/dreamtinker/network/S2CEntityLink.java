@@ -59,7 +59,13 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         BURDEN_BEARER,
         HOURGLASS_AMPLIFY,
         HOURGLASS_REDUCE,
-        HOURGLASS_LOG;
+        HOURGLASS_LOG,
+        OPEN_SOUL_REPAIR,
+        OPEN_SOUL_RESCUE;
+
+        public boolean isOpenSoul() {
+            return this == OPEN_SOUL_REPAIR || this == OPEN_SOUL_RESCUE;
+        }
 
         public boolean isHourglass() {
             return this == HOURGLASS_AMPLIFY || this == HOURGLASS_REDUCE || this == HOURGLASS_LOG;

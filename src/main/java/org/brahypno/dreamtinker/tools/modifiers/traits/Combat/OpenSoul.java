@@ -14,7 +14,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.utils.DTToolsPartsHelper;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.jetbrains.annotations.NotNull;
@@ -63,7 +66,8 @@ public class OpenSoul extends Modifier implements DamageDealtModifierHook, Inven
         if (tool.isBroken() && OpenSoulRepairCount.get() <= nbt.getFloat(TAG_SOUL)){
             nbt.putFloat(TAG_SOUL, (float) (nbt.getFloat(TAG_SOUL) - OpenSoulRepairCount.get()));
             tool.setDamage(0);
-
+            if (!tool.isBroken())
+                play(holder, S2CEntityLink.Style.OPEN_SOUL_REPAIR);
         }
     }
 
@@ -99,8 +103,16 @@ public class OpenSoul extends Modifier implements DamageDealtModifierHook, Inven
                 entity.fallDistance = 0.0F;          // 清坠落
                 entity.setLastHurtByMob(null);       // 清仇恨，防止立刻被同一来源补刀
                 entity.hurtMarked = true;            // 强制一次位置/生命同步
+                if (entity.isAlive())
+                    play(entity, S2CEntityLink.Style.OPEN_SOUL_RESCUE);
             }
         }
+    }
+
+    private static void play(LivingEntity holder, S2CEntityLink.Style style) {
+        var center = S2CEntityLink.Endpoint.of(holder);
+        DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> holder),
+                              new S2CEntityLink(style, List.of(center), center));
     }
 
     @Override
