@@ -2,13 +2,19 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.material.echo_shard;
 
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
@@ -62,6 +68,8 @@ public class EchoedDefence extends Modifier implements DamageBlockModifierHook {
                 projectile.setNoGravity(true);
             }
             Vec3 newMotion = projectile.position().subtract(dest).normalize().scale(ARROW_SPEED);
+            if (projectile instanceof AbstractArrow arrow && arrow.level() instanceof ServerLevel level)
+                showRebound(level, arrow);
             projectile.setDeltaMovement(newMotion);
 
             projectile.lookAt(EntityAnchorArgument.Anchor.EYES, newTarget.getEyePosition());
@@ -72,6 +80,24 @@ public class EchoedDefence extends Modifier implements DamageBlockModifierHook {
         return true;
     }
 
+
+    private static void showRebound(ServerLevel level, AbstractArrow arrow) {
+        var server = level.getServer();
+        Vec3 origin = arrow.position();
+        Vec3 incoming = arrow.getDeltaMovement().normalize();
+        // Vanilla reverses and damps the arrow after a blocked hit. Read its settled velocity.
+        server.tell(new TickTask(server.getTickCount(), () -> {
+            if (!arrow.isAlive() || arrow.level() != level)
+                return;
+            Vec3 outgoing = arrow.getDeltaMovement().normalize();
+            if (outgoing.lengthSqr() == 0 || outgoing.dot(incoming) > 0.9999)
+                return;
+            var packet = new S2CEntityLink(S2CEntityLink.Style.ECHO_DEFENCE, List.of(S2CEntityLink.Endpoint.fixed(origin)),
+                                           S2CEntityLink.Endpoint.fixed(origin.add(outgoing)));
+            DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                    new PacketDistributor.TargetPoint(origin.x, origin.y, origin.z, 32, level.dimension())), packet);
+        }));
+    }
 
     @Override
     protected void registerHooks(ModuleHookMap.Builder hookBuilder) {

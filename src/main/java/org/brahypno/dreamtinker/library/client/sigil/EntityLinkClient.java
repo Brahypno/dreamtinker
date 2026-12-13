@@ -122,6 +122,7 @@ public final class EntityLinkClient {
 
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
+            case ECHO_DEFENCE -> 6;
             case DOOM_RAY -> 15;
             case SUNLESS -> CORONA_DURATION;
             case OATH_FRACTURE -> 14;
@@ -163,6 +164,15 @@ public final class EntityLinkClient {
         FoundationHarvestVfx.tick(level, now);
         ACTIVE.removeIf(link -> now - link.start >= duration(link.style));
         for (Link link : ACTIVE){
+            if (link.style == S2CEntityLink.Style.ECHO_DEFENCE){
+                long age = now - link.start;
+                if (age == 1 || age == 3 || (age == 5 && minecraft.options.particles().get() == ParticleStatus.ALL)){
+                    Vec3 point = link.from.position().lerp(link.to.position(), (age - 1) * 0.34);
+                    Particle wave = minecraft.particleEngine.createParticle(ParticleTypes.SONIC_BOOM, point.x, point.y, point.z, 0, 0, 0);
+                    if (wave != null)
+                        wave.scale(0.13f + age * 0.035f);
+                }
+            }
             if (link.motes != null)
                 moveSoulMotes(minecraft.particleEngine, level, link, now - link.start);
             if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA
@@ -191,7 +201,8 @@ public final class EntityLinkClient {
         }
         boolean reduced = minecraft.options.particles().get() != ParticleStatus.ALL;
         for (Link link : ACTIVE){
-            if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA || link.style == S2CEntityLink.Style.BURDEN_BEARER)
+            if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA || link.style == S2CEntityLink.Style.BURDEN_BEARER
+                || link.style == S2CEntityLink.Style.ECHO_DEFENCE)
                 continue;
             float partialTick = event.getPartialTick();
             float age = level.getGameTime() - link.start + partialTick;
