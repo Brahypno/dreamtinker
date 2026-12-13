@@ -44,7 +44,7 @@ public class RealSweep extends NoLevelsModifier implements LeftClickHook {
                 int columnA = ETHelper.materialToRender(0xEE050008, tool.getMaterial(0));
                 int colB = ETHelper.materialToRender(ETHelper.autoEndColor(columnA, 2.8f, 1.15f, 1.1f), tool.getMaterial(1));
 
-                SlashOrbitEntity e = new SlashOrbitEntity((ServerLevel) level, player, 6, 10, 0.70f, 6, 0, 1.8f);
+                SlashOrbitEntity e = new SlashOrbitEntity((ServerLevel) level, player, (float) range, 10, 0.70f, 6, 0, 1.8f);
                 e.setGradient(columnA, colB, SlashOrbitEntity.GradMode.ANGULAR, true)
                  .setHueShift(0.02f);
                 level.addFreshEntity(e);

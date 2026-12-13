@@ -102,6 +102,15 @@ public class SlashOrbitRenderer extends EntityRenderer<SlashOrbitEntity> {
             return;
         }
 
+        if (mode == SlashOrbitEntity.GradMode.ANGULAR && entity.moveMode() == SlashOrbitEntity.MoveMode.FOLLOW_OWNER){
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.XP.rotationDegrees(-4f));
+            poseStack.mulPose(Axis.YP.rotation(entity.omega() * age));
+            renderSweep(entity, age, poseStack.last().pose(), bufferSource.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE));
+            poseStack.popPose();
+            return;
+        }
+
         float fade = Mth.clamp((1f - age / life) * DENSITY, MIN_ALPHA, 1f);
         float radius = entity.radius();
         float thickness = Math.max(0.02f, entity.thickness());
@@ -147,6 +156,45 @@ public class SlashOrbitRenderer extends EntityRenderer<SlashOrbitEntity> {
         }
 
         poseStack.popPose();
+    }
+
+    // Cross section from the cutting edge through the raised bevel to the fading inner edge.
+    private static final float[] SWEEP_INSET = {0, 0.09f, 0.29f, 0.72f, 1};
+    private static final float[] SWEEP_HEIGHT = {0, 0.041f, 0.085f, 0.022f, 0};
+    private static final float[] SWEEP_OPACITY = {1, 0.96f, 0.73f, 0.32f, 0};
+
+    private void renderSweep(SlashOrbitEntity entity, float age, Matrix4f pose, VertexConsumer out) {
+        prepareColorMixer(entity.colorA(), entity.colorB(), entity.useHSV());
+        int segments = entityRenderDispatcher.distanceToSqr(entity) < 256 ? 48 : 24;
+        float radius = entity.radius();
+        float width = Math.min(radius * 0.24f, entity.thickness() * 0.64f);
+        float fade = Mth.clamp((entity.life() - age) / 2.5f, 0, 1);
+        float roll = entity.hueShiftSpd() * age;
+        for (int i = 0; i < segments; i++){
+            float a = (float) i / segments;
+            float b = (float) (i + 1) / segments;
+            int colorA = mixPrepared(a + roll * a * (1 - a));
+            int colorB = mixPrepared(b + roll * b * (1 - b));
+            for (int band = 0; band < SWEEP_INSET.length - 1; band++){
+                sweepVertex(out, pose, a, radius, width, band, colorA, fade);
+                sweepVertex(out, pose, b, radius, width, band, colorB, fade);
+                sweepVertex(out, pose, b, radius, width, band + 1, colorB, fade);
+                sweepVertex(out, pose, a, radius, width, band + 1, colorA, fade);
+            }
+        }
+    }
+
+    private static void sweepVertex(VertexConsumer out, Matrix4f pose, float t, float radius, float width,
+                                    int edge, int color, float fade) {
+        float angle = 1.55f - 2.76f * t;
+        float taper = Mth.sin(t * Mth.PI) * (0.5f + t);
+        float r = radius - width * (0.25f * (1 - t) + SWEEP_INSET[edge] * taper);
+        float y = width * (SWEEP_HEIGHT[edge] * taper + 0.16f * (t - 0.5f));
+        float light = edge == 0 ? 0.88f : edge == 1 ? 0.36f : 0;
+        int alpha = (int) ((color >>> 24) * fade * SWEEP_OPACITY[edge] * Math.min(1, t * 3));
+        out.vertex(pose, Mth.cos(angle) * r, y, Mth.sin(angle) * r)
+           .color(lerpChannel(color >> 16 & 255, 255, light), lerpChannel(color >> 8 & 255, 255, light),
+                  lerpChannel(color & 255, 255, light), alpha).endVertex();
     }
 
     private static void renderSkyFire(SlashOrbitEntity entity, float age, Matrix4f pose, VertexConsumer out) {
