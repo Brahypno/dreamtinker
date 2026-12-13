@@ -82,6 +82,8 @@ public final class EntityLinkClient {
                     ACTIVE.removeIf(link -> link.style.isCollapseTransition() && sameEndpoint(link.from, source));
                 if (message.style().isRainbow())
                     ACTIVE.removeIf(link -> link.style.isRainbow() && sameEndpoint(link.from, source));
+                if (message.style().isDew())
+                    ACTIVE.removeIf(link -> link.style.isDew() && sameEndpoint(link.from, source));
                 if (message.style().isOathMark())
                     ACTIVE.removeIf(link -> link.style.isOathMark() && sameEndpoint(link.from, source));
                 Particle[] motes = null;
@@ -110,7 +112,7 @@ public final class EntityLinkClient {
             case DOOM_RAY -> 15;
             case SUNLESS -> CORONA_DURATION;
             case OATH_FRACTURE -> 14;
-            case DESPAIR_RAIN -> 14;
+            case DESPAIR_RAIN, DEW_BURST -> 14;
             case OPHELIA -> OPHELIA_DURATION;
             case DUSK -> 17;
             case SIGNET_FROST, SIGNET_SOLAR, DOOM_TRACK -> 16;
@@ -199,6 +201,12 @@ public final class EntityLinkClient {
                 continue;
             }
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
+            if (link.style.isDew()){
+                if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer)
+                    DewVfx.render(buffer, event.getPoseStack(), from, wearer, partialTick, age,
+                                  link.style == S2CEntityLink.Style.DEW_BURST, reduced);
+                continue;
+            }
             if (link.style.isOathMark()){
                 if (from.lengthSqr() <= 40 * 40)
                     SignetVfx.drawOathMark(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from,

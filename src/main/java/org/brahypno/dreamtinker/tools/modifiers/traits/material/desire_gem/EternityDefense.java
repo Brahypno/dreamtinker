@@ -8,7 +8,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
@@ -19,6 +22,8 @@ import slimeknights.tconstruct.library.module.ModuleHookMap;
 import slimeknights.tconstruct.library.tools.capability.TinkerDataCapability;
 import slimeknights.tconstruct.library.tools.context.EquipmentContext;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
+
+import java.util.List;
 
 public class EternityDefense extends Modifier implements ModifyDamageModifierHook {
     private static final TinkerDataCapability.TinkerDataKey<SlotInChargeModule.SlotInCharge> SLOT_KEY =
@@ -101,19 +106,18 @@ public class EternityDefense extends Modifier implements ModifyDamageModifierHoo
         );
 
 
-        float result = amount;
+        int stacks = chargeLevel > 0 ? getStacks(tool, id) : 0;
+        float result = stacks > 0 ? amount * (1.0f / (stacks + 1)) : amount;
 
-        // 只有负责 slot 才减伤
-        if (chargeLevel > 0){
-            int stacks = getStacks(tool, id);
-            if (stacks > 0)
-                result *= 1.0f / (stacks + 1);
-        }
-
-        // 所有带 modifier 的护甲都记录
+        // All pieces remember the type, but only the slot in charge emits the effect.
         remember(tool, Math.min(3, chargeLevel), id);
-
+        if (chargeLevel > 0 && amount > 0 && (stacks == 0 || result < amount) && !context.getLevel().isClientSide){
+            var wearer = context.getEntity();
+            var anchor = S2CEntityLink.Endpoint.of(wearer);
+            var style = stacks == 0 ? S2CEntityLink.Style.DEW_FORM : S2CEntityLink.Style.DEW_BURST;
+            DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> wearer),
+                                  new S2CEntityLink(style, List.of(anchor), anchor));
+        }
         return result;
     }
-
 }

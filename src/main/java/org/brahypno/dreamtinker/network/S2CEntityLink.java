@@ -53,7 +53,13 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         OPHELIA,
         DESPAIR_RAIN,
         OATH_MARK,
-        OATH_FRACTURE;
+        OATH_FRACTURE,
+        DEW_FORM,
+        DEW_BURST;
+
+        public boolean isDew() {
+            return this == DEW_FORM || this == DEW_BURST;
+        }
 
         public boolean isOathMark() {
             return this == OATH_MARK || this == OATH_FRACTURE;
