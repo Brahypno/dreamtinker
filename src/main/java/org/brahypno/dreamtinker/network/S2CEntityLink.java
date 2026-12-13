@@ -55,7 +55,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         OATH_MARK,
         OATH_FRACTURE,
         DEW_FORM,
-        DEW_BURST;
+        DEW_BURST,
+        BURDEN_BEARER;
 
         public boolean isDew() {
             return this == DEW_FORM || this == DEW_BURST;

@@ -22,6 +22,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.common.DreamtinkerEffects;
 import org.brahypno.dreamtinker.library.client.DTRenderTypes;
 import org.brahypno.dreamtinker.library.client.DeathShredderVfx;
 import org.brahypno.dreamtinker.library.client.WolfMaterialChangeVisuals;
@@ -87,6 +88,11 @@ public final class EntityLinkClient {
                 if (message.style().isOathMark())
                     ACTIVE.removeIf(link -> link.style.isOathMark() && sameEndpoint(link.from, source));
                 Particle[] motes = null;
+                if (message.style() == S2CEntityLink.Style.BURDEN_BEARER && level.getEntity(message.recipient().entityId()) instanceof LivingEntity holder){
+                    var effect = holder.getEffect(DreamtinkerEffects.BurdenBearer.get());
+                    int count = effect == null ? 2 : Math.min(4, effect.getAmplifier() + 2);
+                    motes = new Particle[Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL ? count : 1];
+                }
                 if (message.style() == S2CEntityLink.Style.SOUL_BLESSING){
                     Minecraft minecraft = Minecraft.getInstance();
                     boolean fullDetail = minecraft.options.particles().get() == ParticleStatus.ALL
@@ -176,7 +182,7 @@ public final class EntityLinkClient {
         }
         boolean reduced = minecraft.options.particles().get() != ParticleStatus.ALL;
         for (Link link : ACTIVE){
-            if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA)
+            if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA || link.style == S2CEntityLink.Style.BURDEN_BEARER)
                 continue;
             float partialTick = event.getPartialTick();
             float age = level.getGameTime() - link.start + partialTick;
@@ -584,9 +590,10 @@ public final class EntityLinkClient {
             Vec3 next = soulPath(from, to, across, progress + 1.0 / SOUL_FLIGHT_TICKS, mote);
             Particle particle = link.motes[mote];
             if (elapsed == 0 && particle == null){
-                particle = engine.createParticle(ParticleTypes.SOUL, point.x, point.y, point.z, 0, 0, 0);
+                boolean burden = link.style == S2CEntityLink.Style.BURDEN_BEARER;
+                particle = engine.createParticle(burden ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.SOUL, point.x, point.y, point.z, 0, 0, 0);
                 if (particle != null){
-                    particle.scale(1.35f - mote * 0.12f);
+                    particle.scale(burden ? 0.85f : 1.35f - mote * 0.12f);
                     particle.setLifetime(SOUL_FLIGHT_TICKS - 1);
                     link.motes[mote] = particle;
                 }
