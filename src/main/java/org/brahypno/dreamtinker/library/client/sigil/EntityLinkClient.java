@@ -33,6 +33,7 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = Dreamtinker.MODID, value = Dist.CLIENT)
 public final class EntityLinkClient {
     private static final int DURATION = 22;
+    private static final int OPHELIA_DURATION = 36;
     private static final int SOUL_FLIGHT_TICKS = 14;
     private static final int CORONA_DURATION = 16;
     private static final List<Link> ACTIVE = new ArrayList<>();
@@ -98,6 +99,19 @@ public final class EntityLinkClient {
         }
     }
 
+    private static int duration(S2CEntityLink.Style style) {
+        return switch (style) {
+            case DOOM_RAY -> 15;
+            case SUNLESS -> CORONA_DURATION;
+            case OPHELIA -> OPHELIA_DURATION;
+            case DUSK -> 17;
+            case SIGNET_FROST, SIGNET_SOLAR, DOOM_TRACK -> 16;
+            case SOUL_RAGE -> 20;
+            case ANNIHILATOR_SUPERNOVA -> 10;
+            default -> DURATION;
+        };
+    }
+
     private static boolean sameEndpoint(S2CEntityLink.Endpoint first, S2CEntityLink.Endpoint second) {
         return first.entityId() == second.entityId()
                 && (first.entityId() >= 0 || first.position().equals(second.position()));
@@ -122,15 +136,7 @@ public final class EntityLinkClient {
             return;
         long now = level.getGameTime();
         FoundationHarvestVfx.tick(level, now);
-        ACTIVE.removeIf(link -> now - link.start >= switch (link.style) {
-            case DOOM_RAY -> 15;
-            case SUNLESS -> CORONA_DURATION;
-            case DUSK -> 17;
-            case SIGNET_FROST, SIGNET_SOLAR, DOOM_TRACK -> 16;
-            case SOUL_RAGE -> 20;
-            case ANNIHILATOR_SUPERNOVA -> 10;
-            default -> DURATION;
-        });
+        ACTIVE.removeIf(link -> now - link.start >= duration(link.style));
         for (Link link : ACTIVE){
             if (link.motes != null)
                 moveSoulMotes(minecraft.particleEngine, level, link, now - link.start);
@@ -164,8 +170,14 @@ public final class EntityLinkClient {
                 continue;
             float partialTick = event.getPartialTick();
             float age = level.getGameTime() - link.start + partialTick;
-            if (age < 0 || age >= DURATION)
+            if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.OPHELIA){
+                Vec3 from = link.from.position().subtract(camera);
+                if (from.lengthSqr() <= 40 * 40)
+                    drawOphelia(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, from, age);
+                continue;
+            }
             Vec3 from = position(level, link.from, partialTick).subtract(camera);
             if (link.style == S2CEntityLink.Style.SOUL_RAGE){
                 if (from.lengthSqr() <= 40 * 40 && level.getEntity(link.from.entityId()) instanceof LivingEntity wearer && wearer.isAlive()){
@@ -308,6 +320,62 @@ public final class EntityLinkClient {
         }
     }
 
+    private static final String[] PETAL = {
+            "  111  11 ",
+            " 122211221",
+            "1222222221",
+            "1222222232",
+            " 122222332",
+            "  1222333 ",
+            "   23334  ",
+            "     34   "
+    };
+    private static final int[] PETAL_COLORS = {0, 0xFFE2DE, 0xF5A3B3, 0xDA6788, 0xAB4261};
+
+    private static void drawOphelia(VertexConsumer out, Matrix4f matrix, Vec3 center, float age) {
+        for (int i = 0; i < 8; i++){
+            int layer = i % 3;
+            double t = (age - layer * 3) / (OPHELIA_DURATION - 6.0);
+            if (t <= 0 || t >= 1)
+                continue;
+            double phase = i * 2.4;
+            double sway = Math.sin(phase + t * 5);
+            double radius = 0.66 + 0.29 * Math.sin(t * 1.8) + 0.09 * sway;
+            double height = 0.62 - layer * 0.26 + 0.09 * Math.sin(t * 4 + i) - 1.26 * t * t;
+            Vec3 point = center.add(Math.cos(phase) * radius + 0.18 * t, height, Math.sin(phase) * radius);
+            // The first-person camera can be directly above the wearer. Face each petal independently.
+            double distance = point.length();
+            if (distance < 0.25)
+                continue;
+            Vec3 right = new Vec3(-point.z, 0, point.x).normalize();
+            if (right.lengthSqr() == 0)
+                right = new Vec3(1, 0, 0);
+            Vec3 up = right.cross(point).normalize();
+            double angle = 0.58 * sway + Math.cos(phase);
+            double pixel = (0.017 + 0.002 * layer) * Math.min(1, distance * 0.65);
+            Vec3 x = right.scale(Math.cos(angle)).add(up.scale(Math.sin(angle))).scale(pixel);
+            Vec3 y = up.scale(Math.cos(angle)).subtract(right.scale(Math.sin(angle))).scale(pixel * (0.87 + 0.13 * Math.cos(phase + t * 8)));
+            int alpha = (int) (220 * Math.min(1, Math.min(t * 6, (1 - t) * 3)));
+            for (int row = 0; row < PETAL.length; row++){
+                String line = PETAL[row];
+                for (int col = 0; col < line.length(); ){
+                    char shade = line.charAt(col);
+                    int start = col++;
+                    while (col < line.length() && line.charAt(col) == shade)
+                        col++;
+                    if (shade == ' ')
+                        continue;
+                    int color = PETAL_COLORS[shade - '0'];
+                    Vec3 left = point.add(x.scale(start - 5)).add(y.scale(3 - row));
+                    Vec3 end = left.add(x.scale(col - start));
+                    vertex(out, matrix, left, color, alpha);
+                    vertex(out, matrix, end, color, alpha);
+                    vertex(out, matrix, end.add(y), color, alpha);
+                    vertex(out, matrix, left.add(y), color, alpha);
+                }
+            }
+        }
+    }
     private static void drawCorona(VertexConsumer out, Matrix4f matrix, Vec3 origin, Vec3 facing, float age) {
         Vec3 right = new Vec3(-facing.z, 0, facing.x);
         float expansion = Mth.clamp(age / 3f, 0, 1);

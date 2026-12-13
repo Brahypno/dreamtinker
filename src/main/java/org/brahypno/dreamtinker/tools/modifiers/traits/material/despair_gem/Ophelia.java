@@ -5,7 +5,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.level.Level;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.Modifier;
@@ -18,6 +21,8 @@ import slimeknights.tconstruct.library.module.ModuleHookMap;
 import slimeknights.tconstruct.library.tools.capability.TinkerDataCapability;
 import slimeknights.tconstruct.library.tools.context.EquipmentContext;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
+
+import java.util.List;
 
 public class Ophelia extends Modifier implements ModifyDamageModifierHook {
 
@@ -45,13 +50,19 @@ public class Ophelia extends Modifier implements ModifyDamageModifierHook {
                 LivingEntity victim = context.getEntity();
                 int inv = victim.invulnerableTime;
                 Level lev = context.getLevel();
+                boolean splitHit = false;
                 for (int i = 0; i < 2 * level + 1 && victim.isAlive() && !victim.isRemoved(); i++) {
                     DamageSource dms = DreamtinkerDamageTypes.randomSourceNotSame(lev.registryAccess(), source, lev.random);
                     victim.invulnerableTime = 0;
                     victim.hurtDuration = 0;
-                    victim.hurt(dms, amount);
+                    splitHit |= victim.hurt(dms, amount);
                 }
                 victim.invulnerableTime = inv;
+                if (splitHit && amount > 0 && !lev.isClientSide){
+                    var wearer = S2CEntityLink.Endpoint.of(victim);
+                    DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> victim),
+                                          new S2CEntityLink(S2CEntityLink.Style.OPHELIA, List.of(wearer), wearer));
+                }
             }
             finally {
                 IN_PROGRESS.set(false);
