@@ -192,7 +192,7 @@ public final class EntityLinkClient {
         }
     }
 
-    private static void drawSweetDeath(VertexConsumer out, Matrix4f matrix, Vec3 from, Vec3 to, float age, boolean reduced, boolean self) {
+    private static void drawShieldField(VertexConsumer out, Matrix4f matrix, Vec3 from, Vec3 to, float age, boolean reduced, boolean self, boolean inward) {
         Vec3 direction = to.subtract(from).normalize();
         Vec3 right = direction.cross(new Vec3(0, 1, 0)).normalize();
         if (right.lengthSqr() < 0.01)
@@ -202,20 +202,29 @@ public final class EntityLinkClient {
         double reach = Math.min(distance * 0.45, self ? 1.05 : 0.73);
         Vec3 shield = from.add(direction.scale(reach)).add(up.scale(self ? 0.33 : 0.06));
         double scale = self ? 0.56 : 1.14;
-        double fade = Mth.clamp((15 - age) / 6, 0, 1);
-        // A single shield plane ripples outwards. Its inner rim snaps back towards the attacker.
+        double fade = inward ? Mth.clamp((22 - age) / 9, 0, 1) : Mth.clamp((15 - age) / 6, 0, 1);
+        int rim = inward ? 0xFF87A8 : 0xFF4A08;
+        int shadow = inward ? 0xC33776 : 0xE60902;
+        int light = inward ? 0xFFD4CB : 0xFFAB19;
+        int highlight = inward ? 0xFFF7F0 : 0xFFF5A8;
         for (int band = 0; band < 6; band++){
             if (reduced && (band == 1 || band == 3))
                 continue;
             double t = age - band * 1.12;
             if (t <= 0)
                 break;
-            double radius = scale * (1 - Math.exp(-t * 0.27)) * (1 - band * 0.136);
+            double contraction = Mth.clamp(t / 16, 0, 1);
+            double radius = scale * (inward ? (1 - contraction * contraction) * (1 - band * 0.14)
+                                            : (1 - Math.exp(-t * 0.27)) * (1 - band * 0.136));
+            if (radius <= 0)
+                continue;
             double pulse = Math.exp(-Math.pow((t - 4) / 2.4, 2));
-            Vec3 center = shield.add(direction.scale(0.11 * pulse));
-            if (band == 5)
+            Vec3 center = inward ? shield.add(direction.scale(0.28 * (1 - contraction))) : shield.add(direction.scale(0.11 * pulse));
+            if (!inward && band == 5)
                 center = center.lerp(to, Mth.clamp((age - 7) / 3.5, 0, 1));
             int alpha = (int) (fade * (165 + 90 * pulse) * Math.min(1, t));
+            if (inward)
+                alpha *= Math.min(1, (1 - contraction) * 3);
             double width = Math.min(radius, scale * (0.095 + 0.038 * pulse));
             for (int i = 0; i < 8; i++){
                 double a = (i + 0.5) * Math.PI / 4;
@@ -224,14 +233,14 @@ public final class EntityLinkClient {
                 Vec3 next = right.scale(Math.cos(b)).add(up.scale(Math.sin(b)));
                 Vec3 start = center.add(left.scale(radius));
                 Vec3 end = center.add(next.scale(radius));
-                vertex(out, matrix, start, 0xFF4A08, alpha);
-                vertex(out, matrix, end, 0xFF4A08, alpha);
-                vertex(out, matrix, center.add(next.scale(radius - width)), 0xE60902, alpha / 6);
-                vertex(out, matrix, center.add(left.scale(radius - width)), 0xE60902, alpha / 6);
-                vertex(out, matrix, start, 0xFFAB19, alpha);
-                vertex(out, matrix, end, 0xFFAB19, alpha);
-                vertex(out, matrix, end.add(next.scale(width * 0.22)), 0xFFF5A8, alpha);
-                vertex(out, matrix, start.add(left.scale(width * 0.22)), 0xFFF5A8, alpha);
+                vertex(out, matrix, start, rim, alpha);
+                vertex(out, matrix, end, rim, alpha);
+                vertex(out, matrix, center.add(next.scale(radius - width)), shadow, alpha / 6);
+                vertex(out, matrix, center.add(left.scale(radius - width)), shadow, alpha / 6);
+                vertex(out, matrix, start, light, alpha);
+                vertex(out, matrix, end, light, alpha);
+                vertex(out, matrix, end.add(next.scale(width * 0.22)), highlight, alpha);
+                vertex(out, matrix, start.add(left.scale(width * 0.22)), highlight, alpha);
             }
         }
     }
@@ -372,6 +381,7 @@ public final class EntityLinkClient {
         return switch (style) {
             case FOX_BLESSING -> 15;
             case SWEET_DEATH -> 15;
+            case LAST_KISS -> 22;
             case COUNTER_BLAST -> 11;
             case VOID_WAVE -> 21;
             case CINDER_CASCADE -> 7;
@@ -646,11 +656,12 @@ public final class EntityLinkClient {
                 if (level.getEntity(link.to.entityId()) == event.getCamera().getEntity())
                     to = near;
             }
-            if (link.style == S2CEntityLink.Style.SWEET_DEATH){
+            if (link.style == S2CEntityLink.Style.SWEET_DEATH || link.style == S2CEntityLink.Style.LAST_KISS){
                 if (link.from.position().distanceToSqr(camera) <= 40 * 40 && link.from.position().distanceToSqr(link.to.position()) > 0.01)
-                    drawSweetDeath(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix,
+                    drawShieldField(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix,
                                    link.from.position().subtract(camera), link.to.position().subtract(camera), age, reduced,
-                                   level.getEntity(link.from.entityId()) == event.getCamera().getEntity() && !event.getCamera().isDetached());
+                                    level.getEntity(link.from.entityId()) == event.getCamera().getEntity() && !event.getCamera().isDetached(),
+                                    link.style == S2CEntityLink.Style.LAST_KISS);
                 continue;
             }
             Vec3 midpoint = from.lerp(to, 0.5);

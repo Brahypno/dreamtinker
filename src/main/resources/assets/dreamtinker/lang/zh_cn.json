@@ -776,7 +776,7 @@
   "modifier.dreamtinker.sweet_death.requirements": "'甜蜜的死亡' 与 '最后一吻' 互斥",
   "modifier.dreamtinker.last_kiss": "最后一吻",
   "modifier.dreamtinker.last_kiss.flavor": "向着明天",
-  "modifier.dreamtinker.last_kiss.description": "每级增加0.4使用时移速，但减少25%格挡值和35%格挡角度。如果本次格挡时间不足每级3秒，则获得每级2s，与级别相同的生命回复",
+  "modifier.dreamtinker.last_kiss.description": "每级增加0.4使用时移速，但减少25%格挡值和35%格挡角度。在每级3秒内格挡，一级获得2.5秒生命回复 I，二级获得4秒生命回复 II",
   "modifier.dreamtinker.curse_fire": "受咒魔焰",
   "modifier.dreamtinker.curse_fire.flavor": "人受戒，但火未然",
   "modifier.dreamtinker.curse_fire.description": "施加诅咒与咒火效果，并且获得一项戒律实体效果。",

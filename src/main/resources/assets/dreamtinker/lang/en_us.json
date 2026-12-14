@@ -776,7 +776,7 @@
   "modifier.dreamtinker.sweet_death.requirements": "'Sweet Death' exclude with 'Last Kiss'",
   "modifier.dreamtinker.last_kiss": "Last Kiss",
   "modifier.dreamtinker.last_kiss.flavor": "And on the Eighth Day",
-  "modifier.dreamtinker.last_kiss.description": "Increase 0.5 use item speed and decrease 20% block amount and 25% block angle. If block in 3s per level, gain regeneration 2s per level with amplify same as modifier level",
+  "modifier.dreamtinker.last_kiss.description": "Increase 0.5 use item speed and decrease 20% block amount and 25% block angle. Blocking within 3 seconds per level grants Regeneration I for 2.5 seconds at level I or Regeneration II for 4 seconds at level II.",
   "modifier.dreamtinker.curse_fire": "Accursed Demon Flame",
   "modifier.dreamtinker.curse_fire.flavor": "The flesh is bound by interdiction, but the flame is not extinguished.",
   "modifier.dreamtinker.curse_fire.description": "Apply curse and soul fire to target; and apply one of Edict mob effect to self",

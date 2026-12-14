@@ -115,23 +115,30 @@ public class ShortEvents {
                     float before = attacker.getHealth() + attacker.getAbsorptionAmount();
                     var sourceOfReflection = DreamtinkerDamageTypes.source(attacker.level().registryAccess(), DamageTypes.INDIRECT_MAGIC, null, blocker);
                     if (attacker.hurt(sourceOfReflection, damage * (0.25F * sweet)) && attacker.getHealth() + attacker.getAbsorptionAmount() < before){
-                        var shield = S2CEntityLink.Endpoint.of(blocker);
-                        var pos = shield.position();
-                        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
-                                new PacketDistributor.TargetPoint(pos.x, pos.y, pos.z, 40, blocker.level().dimension())),
-                                new S2CEntityLink(S2CEntityLink.Style.SWEET_DEATH, List.of(shield), S2CEntityLink.Endpoint.of(attacker)));
+                        showShieldField(blocker, attacker, S2CEntityLink.Style.SWEET_DEATH);
                     }
                 }
                 int kiss = ModifierUtil.getModifierLevel(activeStack, DreamtinkerModifiers.Ids.last_kiss);
-                if (0 < kiss && (activeStack.getUseDuration() - blocker.getUseItemRemainingTicks() <= 20 * 3 * kiss)){
+                if (kiss > 0 && blocker.getTicksUsingItem() <= 60 * kiss){
                     AtomicInteger i = new AtomicInteger();
                     blocker.getActiveEffects().removeIf(effect -> effect.getEffect().getCategory() == MobEffectCategory.HARMFUL &&
                                                                   effect.isCurativeItem(new ItemStack(Items.MILK_BUCKET)) && i.getAndIncrement() < 2);
-                    blocker.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 20 * 2 * kiss, kiss - 1, false, false));
+                    // Regeneration I needs 50 ticks to heal once.
+                    int duration = kiss == 1 ? 50 : 40 * kiss;
+                    if (blocker.addEffect(new MobEffectInstance(MobEffects.REGENERATION, duration, kiss - 1, false, false)))
+                        showShieldField(blocker, attacker, S2CEntityLink.Style.LAST_KISS);
                 }
             }
         }
 
+    }
+
+    private static void showShieldField(LivingEntity blocker, LivingEntity attacker, S2CEntityLink.Style style) {
+        var shield = S2CEntityLink.Endpoint.of(blocker);
+        var pos = shield.position();
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                new PacketDistributor.TargetPoint(pos.x, pos.y, pos.z, 40, blocker.level().dimension())),
+                new S2CEntityLink(style, List.of(shield), S2CEntityLink.Endpoint.of(attacker)));
     }
 
     @SubscribeEvent
