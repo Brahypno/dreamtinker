@@ -1,5 +1,6 @@
 package org.brahypno.dreamtinker.library.modifiers.modules.combat;
 
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity;
@@ -15,6 +16,7 @@ import org.brahypno.changelib.projectile.GuidanceProfile;
 import org.brahypno.changelib.projectile.ProjectileGuidance;
 import org.brahypno.dreamtinker.network.DNetwork;
 import org.brahypno.dreamtinker.network.S2CEntityLink;
+import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import slimeknights.mantle.data.loadable.primitive.BooleanLoadable;
 import slimeknights.mantle.data.loadable.primitive.FloatLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
@@ -32,7 +34,11 @@ import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
 /**
@@ -62,8 +68,11 @@ public record ProjectileTrackingModule(
             return;
         }
 
+        Predicate<LivingEntity> eligible = target::matches;
+        if (lookTarget || DreamtinkerModifiers.Ids.love_shooting.equals(modifier.getId()))
+            eligible = new TrackingLock(projectile, target, lookTarget);
         ProjectileGuidance<LivingEntity> guidance = new ProjectileGuidance<>(projectile, GuidanceProfile.DEFAULT,
-                LivingEntity.class, lookTarget ? new LookLock(projectile, target) : target::matches);
+                LivingEntity.class, eligible);
         if (lookTarget){
             Entity selected = selectLookTarget(shooter, lookRange);
             if (!(selected instanceof LivingEntity living) || !target.matches(living)){
@@ -75,34 +84,66 @@ public record ProjectileTrackingModule(
         guidance.attach();
     }
 
-    // For a fixed lock ChangeLib checks this predicate immediately before steering, after
-    // rejecting lost, allied, out-of-range and behind-the-projectile targets.
-    private static final class LookLock implements Predicate<LivingEntity> {
+    private static final class TrackingLock implements Predicate<LivingEntity> {
+        private static final Map<ServerLevel, Map<Integer, Turn>> PENDING = new WeakHashMap<>();
+        private record Turn(S2CEntityLink.Endpoint from, S2CEntityLink.Endpoint to) {}
+
         private final Projectile projectile;
         private final IJsonPredicate<LivingEntity> filter;
-        private boolean announced;
+        private final boolean fixed;
+        private int announced = -1;
 
-        private LookLock(Projectile projectile, IJsonPredicate<LivingEntity> filter) {
+        private TrackingLock(Projectile projectile, IJsonPredicate<LivingEntity> filter, boolean fixed) {
             this.projectile = projectile;
             this.filter = filter;
+            this.fixed = fixed;
         }
 
         @Override
         public boolean test(LivingEntity living) {
             if (!filter.matches(living))
                 return false;
-            if (!announced && projectile.level() instanceof ServerLevel level){
-                Vec3 velocity = projectile.getDeltaMovement();
-                Vec3 offset = living.getBoundingBox().getCenter().subtract(projectile.position());
-                if (velocity.cross(offset).lengthSqr() > 1.0E-10 * velocity.lengthSqr() * offset.lengthSqr()){
-                    announced = true;
-                    var from = new S2CEntityLink.Endpoint(projectile.getId(), projectile.position());
-                    DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
-                            projectile.getX(), projectile.getY(), projectile.getZ(), 48, level.dimension())),
-                            new S2CEntityLink(S2CEntityLink.Style.VIEW_TRACING, List.of(from), S2CEntityLink.Endpoint.of(living)));
-                }
+            if (announced == living.getId() || !(projectile.level() instanceof ServerLevel level))
+                return true;
+            Vec3 velocity = projectile.getDeltaMovement();
+            Vec3 offset = living.getBoundingBox().getCenter().subtract(projectile.position());
+            if (velocity.cross(offset).lengthSqr() <= 1.0E-10 * velocity.lengthSqr() * offset.lengthSqr()){
+                announced = -1;
+                if (!fixed && PENDING.containsKey(level))
+                    PENDING.get(level).remove(projectile.getId());
+                return true;
+            }
+
+            announced = living.getId();
+            var from = new S2CEntityLink.Endpoint(projectile.getId(), projectile.position());
+            var to = S2CEntityLink.Endpoint.of(living);
+            if (fixed){
+                send(level, S2CEntityLink.Style.VIEW_TRACING, List.of(from), to);
+            }else {
+                // ChangeLib visits successively better candidates. Only the last accepted
+                // one steers this arrow. Coalesce simultaneous arrows by their final lock.
+                PENDING.computeIfAbsent(level, world -> {
+                    var server = world.getServer();
+                    server.tell(new TickTask(server.getTickCount(), () -> flush(world)));
+                    return new HashMap<>();
+                }).put(projectile.getId(), new Turn(from, to));
             }
             return true;
+        }
+
+        private static void flush(ServerLevel level) {
+            Map<S2CEntityLink.Endpoint, List<S2CEntityLink.Endpoint>> groups = new HashMap<>();
+            for (Turn turn : PENDING.remove(level).values())
+                groups.computeIfAbsent(turn.to(), key -> new ArrayList<>()).add(turn.from());
+            groups.forEach((target, arrows) -> send(level, S2CEntityLink.Style.LOVE_SHOOTING, arrows, target));
+        }
+
+        private static void send(ServerLevel level, S2CEntityLink.Style style, List<S2CEntityLink.Endpoint> arrows,
+                                 S2CEntityLink.Endpoint target) {
+            Vec3 pos = arrows.get(0).position();
+            DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                    new PacketDistributor.TargetPoint(pos.x, pos.y, pos.z, 48, level.dimension())),
+                    new S2CEntityLink(style, arrows, target));
         }
     }
 

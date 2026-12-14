@@ -51,7 +51,7 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
-        if (message.style() == S2CEntityLink.Style.VIEW_TRACING){
+        if (message.style() == S2CEntityLink.Style.VIEW_TRACING || message.style() == S2CEntityLink.Style.LOVE_SHOOTING){
             TrackingTrailVfx.play(level, message);
             return;
         }

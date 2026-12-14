@@ -1,10 +1,12 @@
 package org.brahypno.dreamtinker.library.client.sigil;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -17,11 +19,15 @@ import org.brahypno.dreamtinker.library.client.trail.DTClientTrail;
 import org.brahypno.dreamtinker.library.client.trail.DTTrailRenderer;
 import org.brahypno.dreamtinker.network.S2CEntityLink;
 
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
 import java.util.HashMap;
 import java.util.Map;
 
 final class TrackingTrailVfx {
     private static final ResourceLocation TEXTURE = Dreamtinker.getLocation("textures/entity/narcissus_fluid_trail_mask.png");
+    private static final DustParticleOptions ROSE = new DustParticleOptions(new Vector3f(1, 0.27F, 0.57F), 0.92F);
     private static final Map<Integer, Flight> FLIGHTS = new HashMap<>();
     private static final Map<Integer, Long> LOCKS = new HashMap<>();
 
@@ -39,7 +45,10 @@ final class TrackingTrailVfx {
     static void play(ClientLevel level, S2CEntityLink message) {
         long now = level.getGameTime();
         for (var source : message.sources()){
-            FLIGHTS.putIfAbsent(source.entityId(), new Flight(source, message.recipient().entityId(), now));
+            Flight active = FLIGHTS.get(source.entityId());
+            int target = message.recipient().entityId();
+            if (active == null || active.target != target || active.fading)
+                FLIGHTS.put(source.entityId(), new Flight(source, target, now, message.style() == S2CEntityLink.Style.LOVE_SHOOTING));
         }
     }
 
@@ -60,26 +69,76 @@ final class TrackingTrailVfx {
             Vec3 origin = arrow.getPosition(partialTick).subtract(camera);
             pose.pushPose();
             pose.translate(origin.x, origin.y, origin.z);
+            if (flight.rose){
+                DTTrailRenderer.renderEntityTrailVolume(pose, buffer, arrow, partialTick, flight.trail, TEXTURE,
+                                                        0xFF39102F, 0.21F, 0.5F, 2, 0.33F);
+            }
             DTTrailRenderer.renderEntityTrailVolume(pose, buffer, arrow, partialTick, flight.trail, TEXTURE,
-                                                    0xFF675298, 0.075F, 0.85F, 2, 0.47F);
+                                                    flight.rose ? 0xFFB43561 : 0xFF675298, flight.rose ? 0.057F : 0.075F, 0.85F, 2, 0.47F);
             pose.popPose();
         }
         buffer.endBatch(DTRenderTypes.additiveTrail(TEXTURE));
+        var mc = Minecraft.getInstance();
+        if (mc.options.particles().get() != ParticleStatus.ALL)
+            return;
+        var view = mc.gameRenderer.getMainCamera();
+        for (Flight flight : FLIGHTS.values()){
+            if (flight.rose && flight.projectile != null && flight.projectile.distanceToSqr(camera) < 32 * 32)
+                flight.starlight(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), pose.last().pose(),
+                                 camera, view.getLeftVector(), view.getUpVector(), partialTick);
+        }
+    }
+
+    private static void starPoint(VertexConsumer out, Matrix4f matrix, Vec3 center, Vector3f axis, float size, int color, int alpha) {
+        out.vertex(matrix, (float) center.x + axis.x() * size, (float) center.y + axis.y() * size, (float) center.z + axis.z() * size)
+           .color(color >> 16 & 255, color >> 8 & 255, color & 255, alpha).endVertex();
+    }
+
+    private static void diamond(VertexConsumer out, Matrix4f matrix, Vec3 center, Vector3f wide, Vector3f thin, float size, int color, int alpha) {
+        starPoint(out, matrix, center, wide, size, color, alpha / 3);
+        starPoint(out, matrix, center, thin, size * 0.24F, 0xFFF3FC, alpha);
+        starPoint(out, matrix, center, wide, -size, color, alpha / 3);
+        starPoint(out, matrix, center, thin, -size * 0.24F, 0xFFF3FC, alpha);
     }
 
     private static final class Flight {
-        private final DTClientTrail trail = new DTClientTrail(5);
+        private final DTClientTrail trail;
         private final int id;
         private final int target;
         private final long start;
         private Projectile projectile;
+        private final boolean rose;
         private boolean fading;
 
-        private Flight(S2CEntityLink.Endpoint source, int target, long start) {
+        private Flight(S2CEntityLink.Endpoint source, int target, long start, boolean rose) {
             id = source.entityId();
             this.target = target;
             this.start = start;
+            this.rose = rose;
+            trail = new DTClientTrail(rose ? 8 : 5);
             sample(source.position());
+        }
+
+        private void starlight(VertexConsumer out, Matrix4f matrix, Vec3 camera, Vector3f left, Vector3f up, float partialTick) {
+            // Tick endpoints stay fixed as the trail sheds old samples. Drift away from those
+            // anchors so the glints linger in the wake instead of sliding with the arrow.
+            for (DTClientTrail.Point point : trail.points()){
+                float age = point.getAge();
+                if (age < 1 || age != (int) age)
+                    continue;
+                Vec3 anchor = point.getRawPosition();
+                double phase = id * 1.97 + anchor.x * 3.19 + anchor.z * 2.43 + anchor.y * 1.71;
+                float t = (age - 1 + partialTick) / trail.lifespan();
+                float pulse = (float) Math.sin(Math.PI * t);
+                float size = pulse * (0.094F + 0.046F * (float) Math.cos(phase * 1.63));
+                double drift = 0.08 + 0.38 * t;
+                Vec3 center = anchor.subtract(camera).add(Math.cos(phase) * drift, Math.sin(phase) * drift + t * 0.16,
+                                                         Math.sin(phase * 2) * drift);
+                int tint = Math.sin(phase) > 0 ? 0xFF73B4 : 0xCA9BFF;
+                int alpha = (int) (245 * pulse);
+                diamond(out, matrix, center, up, left, size, tint, alpha);
+                diamond(out, matrix, center, left, up, size * 0.8F, tint, alpha);
+            }
         }
 
         private void sample(Vec3 position) {
@@ -116,7 +175,7 @@ final class TrackingTrailVfx {
                 double radius = victim.getBbWidth() * 0.55;
                 for (int i = 0; i < 4; i++){
                     double angle = i * Math.PI / 2;
-                    level.addParticle(ParticleTypes.ENCHANTED_HIT, victim.getX() + Math.cos(angle) * radius, victim.getY(0.82),
+                    level.addParticle(rose ? ROSE : ParticleTypes.ENCHANTED_HIT, victim.getX() + Math.cos(angle) * radius, victim.getY(0.82),
                                       victim.getZ() + Math.sin(angle) * radius, 0, 0.016, 0);
                 }
             }
