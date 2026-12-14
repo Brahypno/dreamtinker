@@ -192,6 +192,31 @@ public final class EntityLinkClient {
         }
     }
 
+    private static void drawUndertow(VertexConsumer out, Matrix4f matrix, Curve curve, boolean reduced) {
+        double head = curve.age / 12.0;
+        double start = Math.max(0, head - 0.83);
+        double end = Math.min(1, head);
+        int steps = reduced ? 14 : 30;
+        Vec3 previous = curve.undertow(start);
+        Vec3 lastEdge = Vec3.ZERO;
+        for (int i = 1; i <= steps; i++){
+            double t = Mth.lerp((double) i / steps, start, end);
+            double flow = head - t;
+            double swell = Math.sqrt(Math.max(0, Math.sin(flow * Math.PI / 0.83)));
+            Vec3 point = curve.undertow(t);
+            double width = swell * (0.083 + 0.028 * Math.cos(flow * 19));
+            Vec3 edge = curve.across.scale(width);
+            vertex(out, matrix, previous.add(lastEdge), 0x103A50, 220);
+            vertex(out, matrix, previous.subtract(lastEdge), 0x030313, 248);
+            vertex(out, matrix, point.subtract(edge), 0x030313, 248);
+            vertex(out, matrix, point.add(edge), 0x103A50, 220);
+            if (!reduced && Math.sin(flow * 33) > 0.2)
+                rayRibbon(out, matrix, previous.add(lastEdge), point.add(edge), edge.scale(0.13), 0x6EC5BE, 184);
+            previous = point;
+            lastEdge = edge;
+        }
+    }
+
     private static void drawFoxBlessing(VertexConsumer out, Matrix4f matrix, Vec3 origin, float progress, boolean reduced) {
         double bloom = 1 - Math.pow(1 - progress, 6);
         int alpha = (int) (255 * Math.min(1, (1 - progress) * 2));
@@ -566,6 +591,15 @@ public final class EntityLinkClient {
                 }
                 continue;
             }
+            if (link.style == S2CEntityLink.Style.DEEP_SLEEP && !event.getCamera().isDetached()){
+                Vec3 near = new Vec3(event.getCamera().getLookVector()).scale(0.85)
+                        .add(new Vec3(event.getCamera().getUpVector()).scale(-0.32))
+                        .add(new Vec3(event.getCamera().getLeftVector()).scale(-0.35));
+                if (level.getEntity(link.from.entityId()) == event.getCamera().getEntity())
+                    from = near;
+                if (level.getEntity(link.to.entityId()) == event.getCamera().getEntity())
+                    to = near;
+            }
             Vec3 midpoint = from.lerp(to, 0.5);
             if (midpoint.lengthSqr() > 40 * 40 || from.distanceToSqr(to) < 0.01)
                 continue;
@@ -605,6 +639,10 @@ public final class EntityLinkClient {
                 continue;
             }
             boolean simple = reduced || midpoint.lengthSqr() > 20 * 20;
+            if (link.style == S2CEntityLink.Style.DEEP_SLEEP){
+                drawUndertow(core, matrix, new Curve(from, to, across, age, false, link.from.entityId() * 0.69f), simple);
+                continue;
+            }
             boolean glacial = link.style == S2CEntityLink.Style.GLACIAL_RIVER;
             LinkColors colors = glacial ? LinkColors.GLACIAL : LinkColors.PALE;
             int segments = simple ? 12 : glacial ? 32 : 24;
@@ -1018,6 +1056,13 @@ public final class EntityLinkClient {
     }
 
     private record Curve(Vec3 from, Vec3 to, Vec3 across, float age, boolean ripple, float phase) {
+        private Vec3 undertow(double fraction) {
+            double envelope = Math.sin(fraction * Math.PI);
+            double wave = fraction * 12 - age * 0.57 + phase;
+            return from.lerp(to, fraction).add(across.scale(envelope * 0.12 * Math.sin(wave)))
+                       .add(0, envelope * (0.10 * Math.cos(wave) - 0.30), 0);
+        }
+
         private Vec3 point(double fraction, int strand) {
             double envelope = Math.sin(fraction * Math.PI);
             double lateral = Math.cos(fraction * 9 - age * 0.45) * strand * 0.18;
