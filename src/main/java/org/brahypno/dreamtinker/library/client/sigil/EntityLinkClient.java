@@ -192,6 +192,44 @@ public final class EntityLinkClient {
         }
     }
 
+    private static void drawFoxBlessing(VertexConsumer out, Matrix4f matrix, Vec3 origin, float progress, boolean reduced) {
+        double bloom = 1 - Math.pow(1 - progress, 6);
+        int alpha = (int) (255 * Math.min(1, (1 - progress) * 2));
+        Vec3 center = origin.add(0, 0.045 + 0.08 * progress, 0);
+        double radius = 0.58 + 0.50 * bloom;
+        for (int i = 0; i < 32; i++){
+            double a = i * Mth.TWO_PI / 32;
+            double b = (i + 1) * Mth.TWO_PI / 32;
+            Vec3 radial = new Vec3(Math.cos(a), 0, Math.sin(a));
+            Vec3 tangent = new Vec3(-radial.z, 0, radial.x);
+            Vec3 next = new Vec3(Math.cos(b), 0, Math.sin(b));
+            if (i % 8 == 0){
+                Vec3 pad = center.add(radial.scale(radius - 0.085));
+                pawPixel(out, matrix, pad, radial.scale(0.085), tangent.scale(0.12), alpha);
+                for (int toe = -3; toe <= 3; toe += 2){
+                    Vec3 pos = pad.add(radial.scale(Math.abs(toe) == 1 ? 0.21 : 0.13)).add(tangent.scale(toe * 0.065));
+                    pawPixel(out, matrix, pos, radial.scale(0.059), tangent.scale(0.046), alpha);
+                }
+            } else if (i % 8 != 7){
+                vertex(out, matrix, center.add(radial.scale(radius)), 0xFFE998, alpha);
+                vertex(out, matrix, center.add(next.scale(radius)), 0xFFE998, alpha);
+                vertex(out, matrix, center.add(next.scale(radius - 0.13)), 0xFF671D, 0);
+                vertex(out, matrix, center.add(radial.scale(radius - 0.13)), 0xFF671D, 0);
+            }
+            if (!reduced && i % 4 == 2){
+                Vec3 ember = center.add(radial.scale(radius * 0.83)).add(0, progress * (0.6 + i % 5 * 0.17), 0);
+                rayRibbon(out, matrix, ember, ember.add(0, 0.12, 0), tangent.scale(0.055), 0xFFAA42, alpha);
+            }
+        }
+    }
+
+    private static void pawPixel(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 length, Vec3 width, int alpha) {
+        vertex(out, matrix, center.add(length).add(width), 0xFFF6CB, alpha);
+        vertex(out, matrix, center.add(length).subtract(width), 0xFFF6CB, alpha);
+        vertex(out, matrix, center.subtract(length).subtract(width), 0xFF9137, alpha);
+        vertex(out, matrix, center.subtract(length).add(width), 0xFF9137, alpha);
+    }
+
     private static void drawCounterBlast(VertexConsumer out, Matrix4f matrix, Vec3 origin, double radius, float progress, boolean reduced) {
         double fade = 1 - progress;
         double front = radius * (1 - fade * fade);
@@ -264,6 +302,7 @@ public final class EntityLinkClient {
 
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
+            case FOX_BLESSING -> 15;
             case COUNTER_BLAST -> 11;
             case VOID_WAVE -> 21;
             case CINDER_CASCADE -> 7;
@@ -359,6 +398,13 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.FOX_BLESSING){
+                Vec3 origin = link.from.position();
+                if (origin.distanceToSqr(camera) <= 32 * 32)
+                    drawFoxBlessing(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, origin.subtract(camera),
+                                    age / duration(link.style), reduced);
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.COUNTER_BLAST){
                 Vec3 origin = link.from.position();
                 if (origin.distanceToSqr(camera) <= 40 * 40)

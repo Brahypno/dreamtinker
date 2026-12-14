@@ -1,12 +1,16 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.Combat;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Entity.AggressiveFox;
 import org.brahypno.dreamtinker.Entity.DreamtinkerEntityTypes;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.ETHelper;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.Modifier;
@@ -36,7 +40,7 @@ public class FoxBlessing extends Modifier implements ProjectileHitModifierHook, 
     }
 
     private void SpawnWeaponFox(@NotNull LivingEntity spawner, LivingEntity target) {
-        if (spawner.level().isClientSide)
+        if (!(spawner.level() instanceof ServerLevel level))
             return;
         List<AggressiveFox> foxes = spawner.level().getEntitiesOfClass(AggressiveFox.class, spawner.getBoundingBox().inflate(5, 0.25D, 5));
         if (foxes.size() <= 3){
@@ -45,7 +49,12 @@ public class FoxBlessing extends Modifier implements ProjectileHitModifierHook, 
                 fox.moveTo(spawner.blockPosition(), spawner.getYRot(), spawner.getXRot());
                 if (null != target)
                     fox.setTarget(target);
-                spawner.level().addFreshEntity(fox);
+                if (level.addFreshEntity(fox)){
+                    var point = S2CEntityLink.Endpoint.fixed(fox.position());
+                    DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                            new PacketDistributor.TargetPoint(fox.getX(), fox.getY(), fox.getZ(), 32, level.dimension())),
+                            new S2CEntityLink(S2CEntityLink.Style.FOX_BLESSING, List.of(point), point));
+                }
             }
         }
     }
