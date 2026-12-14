@@ -117,6 +117,14 @@ public final class EntityLinkClient {
                     CrossingVfx.spawnBurstSnow(level, source.position());
                 if (message.style() == S2CEntityLink.Style.SOUL_RAGE)
                     SoulRageVfx.spawnWisps(level, source.position());
+                if (message.style() == S2CEntityLink.Style.COUNTER_BLAST){
+                    Vec3 center = source.position();
+                    var mc = Minecraft.getInstance();
+                    Particle flash = mc.particleEngine.createParticle(ParticleTypes.EXPLOSION,
+                            center.x, center.y + 1, center.z, 0, 0, 0);
+                    if (flash != null && mc.getCameraEntity() == level.getEntity(source.entityId()))
+                        flash.scale(0.30F);
+                }
                 if (message.style() == S2CEntityLink.Style.DOOM_TRACK)
                     SignetVfx.spawnRuinDust(level, source.position(), level.getEntity(source.entityId()));
                 ACTIVE.add(new Link(source, message.recipient(), message.style(), now, motes));
@@ -184,6 +192,32 @@ public final class EntityLinkClient {
         }
     }
 
+    private static void drawCounterBlast(VertexConsumer out, Matrix4f matrix, Vec3 origin, double radius, float progress, boolean reduced) {
+        double fade = 1 - progress;
+        double front = radius * (1 - fade * fade);
+        int alpha = (int) (245 * Math.min(1, fade * 2.5));
+        int steps = reduced ? 24 : 48;
+        Vec3 center = origin.add(0, 0.18 + 0.66 * fade, 0);
+        for (int i = 0; i < steps; i++){
+            double a = Mth.TWO_PI * i / steps;
+            double b = Mth.TWO_PI * (i + 1) / steps;
+            Vec3 left = new Vec3(Math.cos(a), 0, Math.sin(a));
+            Vec3 right = new Vec3(Math.cos(b), 0, Math.sin(b));
+            Vec3 start = center.add(left.scale(front));
+            Vec3 end = center.add(right.scale(front));
+            double width = Math.min(front, (0.53 + 0.14 * Math.sin(i * 2.4)) * Math.sqrt(fade));
+            vertex(out, matrix, start, 0x96E8E0, alpha);
+            vertex(out, matrix, end, 0x96E8E0, alpha);
+            vertex(out, matrix, end.subtract(right.scale(width)).add(0, width * 0.45, 0), 0x448DAD, 0);
+            vertex(out, matrix, start.subtract(left.scale(width)).add(0, width * 0.45, 0), 0x448DAD, 0);
+            rayRibbon(out, matrix, start, end, new Vec3(0, 0.066 * fade, 0), 0xECFFFD, alpha);
+            if (!reduced && i % 3 == 0){
+                Vec3 tail = start.subtract(left.scale(width * 1.5)).add(0, width * (0.4 + i % 5 * 0.26), 0);
+                rayRibbon(out, matrix, tail, start, right.subtract(left).scale(0.37 * fade), 0xAAFFF4, alpha);
+            }
+        }
+    }
+
     private static void cinderStrike(VertexConsumer out, Matrix4f matrix, Vec3 impact, float age) {
         Vec3 facing = impact.normalize().reverse();
         Vec3 right = new Vec3(-facing.z, 0, facing.x).normalize();
@@ -230,6 +264,7 @@ public final class EntityLinkClient {
 
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
+            case COUNTER_BLAST -> 11;
             case VOID_WAVE -> 21;
             case CINDER_CASCADE -> 7;
             case ECHO_DEFENCE -> 6;
@@ -324,6 +359,13 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.COUNTER_BLAST){
+                Vec3 origin = link.from.position();
+                if (origin.distanceToSqr(camera) <= 40 * 40)
+                    drawCounterBlast(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, origin.subtract(camera),
+                                     origin.distanceTo(link.to.position()), age / duration(link.style), reduced);
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.VOID_WAVE){
                 Vec3 point = position(level, link.from, partialTick).subtract(camera);
                 if (point.lengthSqr() <= 40 * 40){

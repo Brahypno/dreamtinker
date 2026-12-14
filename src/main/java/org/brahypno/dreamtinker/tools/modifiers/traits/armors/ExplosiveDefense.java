@@ -1,7 +1,6 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.armors;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -12,7 +11,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
@@ -136,7 +138,11 @@ public class ExplosiveDefense extends Modifier implements DamageBlockModifierHoo
                         if (!played){
                             played = true;
                             // 视觉/音效
-                            sl.sendParticles(ParticleTypes.EXPLOSION, center.x, center.y + 1.0D, center.z, 1, 0, 0, 0, 0);
+                            var origin = new S2CEntityLink.Endpoint(holder.getId(), center);
+                            var edge = S2CEntityLink.Endpoint.fixed(center.add(radius, 0, 0));
+                            DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                                    new PacketDistributor.TargetPoint(center.x, center.y, center.z, 40, sl.dimension())),
+                                    new S2CEntityLink(S2CEntityLink.Style.COUNTER_BLAST, List.of(origin), edge));
                             sl.playSound(null, holder.blockPosition(), SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 0.9f, 1.0f);
                         }
                     }

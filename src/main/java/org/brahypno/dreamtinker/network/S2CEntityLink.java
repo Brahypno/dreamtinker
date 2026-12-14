@@ -67,7 +67,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         CINDER_CASCADE,
         VOID_WAVE,
         VIEW_TRACING,
-        LOVE_SHOOTING;
+        LOVE_SHOOTING,
+        COUNTER_BLAST;
 
         public boolean isOpenSoul() {
             return this == OPEN_SOUL_REPAIR || this == OPEN_SOUL_RESCUE;
