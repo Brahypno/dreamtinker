@@ -51,6 +51,10 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.VIEW_TRACING){
+            TrackingTrailVfx.play(level, message);
+            return;
+        }
         if (message.style() == S2CEntityLink.Style.WOLF_MATERIAL_CHANGE){
             WolfMaterialChangeVisuals.play(message.recipient().entityId(), message.inventorySlot());
             return;
@@ -254,6 +258,7 @@ public final class EntityLinkClient {
         if (activeLevel != level){
             ACTIVE.clear();
             FoundationHarvestVfx.clear();
+            TrackingTrailVfx.clear();
             activeLevel = level;
         }
     }
@@ -269,6 +274,7 @@ public final class EntityLinkClient {
             return;
         long now = level.getGameTime();
         FoundationHarvestVfx.tick(level, now);
+        TrackingTrailVfx.tick(level, now);
         ACTIVE.removeIf(link -> now - link.start >= duration(link.style));
         for (Link link : ACTIVE){
             if (link.style == S2CEntityLink.Style.CINDER_CASCADE && now - link.start == 2)
@@ -294,7 +300,7 @@ public final class EntityLinkClient {
     @SubscribeEvent
     public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES
-            || (ACTIVE.isEmpty() && FoundationHarvestVfx.isEmpty()))
+            || (ACTIVE.isEmpty() && FoundationHarvestVfx.isEmpty() && TrackingTrailVfx.isEmpty()))
             return;
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
@@ -304,6 +310,7 @@ public final class EntityLinkClient {
         Vec3 camera = event.getCamera().getPosition();
         var buffer = minecraft.renderBuffers().bufferSource();
         Matrix4f matrix = event.getPoseStack().last().pose();
+        TrackingTrailVfx.render(event.getPoseStack(), buffer, camera, event.getPartialTick());
         if (!FoundationHarvestVfx.isEmpty()){
             FoundationHarvestVfx.render(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, camera,
                                         level.getGameTime(), event.getPartialTick());

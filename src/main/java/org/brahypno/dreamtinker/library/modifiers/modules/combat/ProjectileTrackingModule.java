@@ -1,5 +1,6 @@
 package org.brahypno.dreamtinker.library.modifiers.modules.combat;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -9,8 +10,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.changelib.projectile.GuidanceProfile;
 import org.brahypno.changelib.projectile.ProjectileGuidance;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import slimeknights.mantle.data.loadable.primitive.BooleanLoadable;
 import slimeknights.mantle.data.loadable.primitive.FloatLoadable;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
@@ -29,6 +33,7 @@ import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Enables flight guidance using serializable living entity predicates.
@@ -58,7 +63,7 @@ public record ProjectileTrackingModule(
         }
 
         ProjectileGuidance<LivingEntity> guidance = new ProjectileGuidance<>(projectile, GuidanceProfile.DEFAULT,
-                LivingEntity.class, target::matches);
+                LivingEntity.class, lookTarget ? new LookLock(projectile, target) : target::matches);
         if (lookTarget){
             Entity selected = selectLookTarget(shooter, lookRange);
             if (!(selected instanceof LivingEntity living) || !target.matches(living)){
@@ -68,6 +73,37 @@ public record ProjectileTrackingModule(
             guidance.lockOn(living);
         }
         guidance.attach();
+    }
+
+    // For a fixed lock ChangeLib checks this predicate immediately before steering, after
+    // rejecting lost, allied, out-of-range and behind-the-projectile targets.
+    private static final class LookLock implements Predicate<LivingEntity> {
+        private final Projectile projectile;
+        private final IJsonPredicate<LivingEntity> filter;
+        private boolean announced;
+
+        private LookLock(Projectile projectile, IJsonPredicate<LivingEntity> filter) {
+            this.projectile = projectile;
+            this.filter = filter;
+        }
+
+        @Override
+        public boolean test(LivingEntity living) {
+            if (!filter.matches(living))
+                return false;
+            if (!announced && projectile.level() instanceof ServerLevel level){
+                Vec3 velocity = projectile.getDeltaMovement();
+                Vec3 offset = living.getBoundingBox().getCenter().subtract(projectile.position());
+                if (velocity.cross(offset).lengthSqr() > 1.0E-10 * velocity.lengthSqr() * offset.lengthSqr()){
+                    announced = true;
+                    var from = new S2CEntityLink.Endpoint(projectile.getId(), projectile.position());
+                    DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() -> new PacketDistributor.TargetPoint(
+                            projectile.getX(), projectile.getY(), projectile.getZ(), 48, level.dimension())),
+                            new S2CEntityLink(S2CEntityLink.Style.VIEW_TRACING, List.of(from), S2CEntityLink.Endpoint.of(living)));
+                }
+            }
+            return true;
+        }
     }
 
     /**
