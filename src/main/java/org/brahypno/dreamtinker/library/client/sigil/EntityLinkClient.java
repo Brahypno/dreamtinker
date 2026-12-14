@@ -192,6 +192,49 @@ public final class EntityLinkClient {
         }
     }
 
+    private static void drawSweetDeath(VertexConsumer out, Matrix4f matrix, Vec3 from, Vec3 to, float age, boolean reduced, boolean self) {
+        Vec3 direction = to.subtract(from).normalize();
+        Vec3 right = direction.cross(new Vec3(0, 1, 0)).normalize();
+        if (right.lengthSqr() < 0.01)
+            right = new Vec3(1, 0, 0);
+        Vec3 up = right.cross(direction);
+        double distance = from.distanceTo(to);
+        double reach = Math.min(distance * 0.45, self ? 1.05 : 0.73);
+        Vec3 shield = from.add(direction.scale(reach)).add(up.scale(self ? 0.33 : 0.06));
+        double scale = self ? 0.56 : 1.14;
+        double fade = Mth.clamp((15 - age) / 6, 0, 1);
+        // A single shield plane ripples outwards. Its inner rim snaps back towards the attacker.
+        for (int band = 0; band < 6; band++){
+            if (reduced && (band == 1 || band == 3))
+                continue;
+            double t = age - band * 1.12;
+            if (t <= 0)
+                break;
+            double radius = scale * (1 - Math.exp(-t * 0.27)) * (1 - band * 0.136);
+            double pulse = Math.exp(-Math.pow((t - 4) / 2.4, 2));
+            Vec3 center = shield.add(direction.scale(0.11 * pulse));
+            if (band == 5)
+                center = center.lerp(to, Mth.clamp((age - 7) / 3.5, 0, 1));
+            int alpha = (int) (fade * (165 + 90 * pulse) * Math.min(1, t));
+            double width = Math.min(radius, scale * (0.095 + 0.038 * pulse));
+            for (int i = 0; i < 8; i++){
+                double a = (i + 0.5) * Math.PI / 4;
+                double b = (i + 1.5) * Math.PI / 4;
+                Vec3 left = right.scale(Math.cos(a)).add(up.scale(Math.sin(a)));
+                Vec3 next = right.scale(Math.cos(b)).add(up.scale(Math.sin(b)));
+                Vec3 start = center.add(left.scale(radius));
+                Vec3 end = center.add(next.scale(radius));
+                vertex(out, matrix, start, 0xFF4A08, alpha);
+                vertex(out, matrix, end, 0xFF4A08, alpha);
+                vertex(out, matrix, center.add(next.scale(radius - width)), 0xE60902, alpha / 6);
+                vertex(out, matrix, center.add(left.scale(radius - width)), 0xE60902, alpha / 6);
+                vertex(out, matrix, start, 0xFFAB19, alpha);
+                vertex(out, matrix, end, 0xFFAB19, alpha);
+                vertex(out, matrix, end.add(next.scale(width * 0.22)), 0xFFF5A8, alpha);
+                vertex(out, matrix, start.add(left.scale(width * 0.22)), 0xFFF5A8, alpha);
+            }
+        }
+    }
     private static void drawUndertow(VertexConsumer out, Matrix4f matrix, Curve curve, boolean reduced) {
         double head = curve.age / 12.0;
         double start = Math.max(0, head - 0.83);
@@ -328,6 +371,7 @@ public final class EntityLinkClient {
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
             case FOX_BLESSING -> 15;
+            case SWEET_DEATH -> 15;
             case COUNTER_BLAST -> 11;
             case VOID_WAVE -> 21;
             case CINDER_CASCADE -> 7;
@@ -376,6 +420,8 @@ public final class EntityLinkClient {
         TrackingTrailVfx.tick(level, now);
         ACTIVE.removeIf(link -> now - link.start >= duration(link.style));
         for (Link link : ACTIVE){
+            if (link.style == S2CEntityLink.Style.SWEET_DEATH && now - link.start == 10)
+                cinderSparks(minecraft, link.to.position());
             if (link.style == S2CEntityLink.Style.CINDER_CASCADE && now - link.start == 2)
                 cinderSparks(minecraft, link.from.position().add(0, 0.25, 0));
             if (link.style == S2CEntityLink.Style.ECHO_DEFENCE){
@@ -599,6 +645,13 @@ public final class EntityLinkClient {
                     from = near;
                 if (level.getEntity(link.to.entityId()) == event.getCamera().getEntity())
                     to = near;
+            }
+            if (link.style == S2CEntityLink.Style.SWEET_DEATH){
+                if (link.from.position().distanceToSqr(camera) <= 40 * 40 && link.from.position().distanceToSqr(link.to.position()) > 0.01)
+                    drawSweetDeath(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix,
+                                   link.from.position().subtract(camera), link.to.position().subtract(camera), age, reduced,
+                                   level.getEntity(link.from.entityId()) == event.getCamera().getEntity() && !event.getCamera().isDetached());
+                continue;
             }
             Vec3 midpoint = from.lerp(to, 0.5);
             if (midpoint.lengthSqr() > 40 * 40 || from.distanceToSqr(to) < 0.01)

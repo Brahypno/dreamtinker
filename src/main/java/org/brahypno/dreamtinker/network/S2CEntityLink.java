@@ -70,7 +70,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         LOVE_SHOOTING,
         COUNTER_BLAST,
         FOX_BLESSING,
-        DEEP_SLEEP;
+        DEEP_SLEEP,
+        SWEET_DEATH;
 
         public boolean isOpenSoul() {
             return this == OPEN_SOUL_REPAIR || this == OPEN_SOUL_RESCUE;

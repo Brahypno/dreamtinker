@@ -27,9 +27,12 @@ import net.minecraftforge.event.level.ExplosionEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
 import org.brahypno.dreamtinker.common.DreamtinkerEffects;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.dreamtinker.tools.items.TNTArrow;
 import org.brahypno.dreamtinker.utils.EquippedModifierSnapshot;
@@ -104,15 +107,20 @@ public class ShortEvents {
             return;
         DamageSource source = event.getDamageSource();
         float damage = event.getBlockedDamage();
-        float originalDamage = event.getOriginalBlockedDamage();
         if (0 < damage && source.getEntity() instanceof LivingEntity attacker){
             ItemStack activeStack = blocker.getUseItem();
             if (!activeStack.isEmpty() && activeStack.is(TinkerTags.Items.MODIFIABLE)){//Block amount already handled
                 int sweet = ModifierUtil.getModifierLevel(activeStack, DreamtinkerModifiers.Ids.sweet_death);
-                if (0 < sweet && (/*originalDamage <= damage ||*/ activeStack.getUseDuration() - blocker.getUseItemRemainingTicks() <= 20 * 3 * sweet)){
-                    // 伤害被完全格挡，或格挡持续时间不足2秒，则触发反伤
-                    attacker.hurt(DreamtinkerDamageTypes.source(attacker.level().registryAccess(), DamageTypes.INDIRECT_MAGIC, null, blocker),
-                                  damage * (0.25F * sweet));
+                if (sweet > 0 && blocker.getTicksUsingItem() <= 60 * sweet){
+                    float before = attacker.getHealth() + attacker.getAbsorptionAmount();
+                    var sourceOfReflection = DreamtinkerDamageTypes.source(attacker.level().registryAccess(), DamageTypes.INDIRECT_MAGIC, null, blocker);
+                    if (attacker.hurt(sourceOfReflection, damage * (0.25F * sweet)) && attacker.getHealth() + attacker.getAbsorptionAmount() < before){
+                        var shield = S2CEntityLink.Endpoint.of(blocker);
+                        var pos = shield.position();
+                        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                                new PacketDistributor.TargetPoint(pos.x, pos.y, pos.z, 40, blocker.level().dimension())),
+                                new S2CEntityLink(S2CEntityLink.Style.SWEET_DEATH, List.of(shield), S2CEntityLink.Endpoint.of(attacker)));
+                    }
                 }
                 int kiss = ModifierUtil.getModifierLevel(activeStack, DreamtinkerModifiers.Ids.last_kiss);
                 if (0 < kiss && (activeStack.getUseDuration() - blocker.getUseItemRemainingTicks() <= 20 * 3 * kiss)){
