@@ -1,10 +1,14 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.Combat;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.library.modifiers.EsotericismTinkerHook;
 import org.brahypno.esotericismtinker.library.modifiers.hook.ProjectileHurtHook;
 import org.jetbrains.annotations.NotNull;
@@ -20,6 +24,7 @@ import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 import slimeknights.tconstruct.library.tools.nbt.ModifierNBT;
 
 import javax.annotation.Nullable;
+import java.util.List;
 
 public class WhyICry extends Modifier implements MeleeHitModifierHook, MonsterMeleeHitModifierHook, ProjectileHurtHook {
     private static final int ALLOWED_EXTRA_TIMES = 1;
@@ -27,7 +32,7 @@ public class WhyICry extends Modifier implements MeleeHitModifierHook, MonsterMe
 
     private static void applyExtraDamage(LivingEntity attacker, Entity target, DamageSource parentSource, float amount, int level) {
         int depth = EXTRA_ATTACK_DEPTH.get();
-        if (target.level().isClientSide || amount <= 0 || level <= 0 || depth >= ALLOWED_EXTRA_TIMES){
+        if (!(target.level() instanceof ServerLevel world) || amount <= 0 || level <= 0 || depth >= ALLOWED_EXTRA_TIMES){
             return;
         }
 
@@ -39,14 +44,28 @@ public class WhyICry extends Modifier implements MeleeHitModifierHook, MonsterMe
         DamageSource source = DreamtinkerDamageTypes.source(target.level().registryAccess(), DreamtinkerDamageTypes.NULL_VOID, parentSource);
         try {
             EXTRA_ATTACK_DEPTH.set(depth + 1);
-            target.hurt(source, extra);
-            if (target.level().random.nextFloat() < 0.1F){
-                attacker.hurt(source, extra);
-            }
+            hurtAndConfirm(world, attacker, target, source, extra);
+            if (world.random.nextFloat() < 0.1F)
+                hurtAndConfirm(world, attacker, attacker, source, extra);
         }
         finally {
             EXTRA_ATTACK_DEPTH.set(depth);
         }
+    }
+
+    private static void hurtAndConfirm(ServerLevel world, LivingEntity attacker, Entity target, DamageSource source, float extra) {
+        if (!(target instanceof LivingEntity living)){
+            target.hurt(source, extra);
+            return;
+        }
+        float before = living.getHealth() + living.getAbsorptionAmount();
+        if (!living.hurt(source, extra) || living.getHealth() + living.getAbsorptionAmount() >= before)
+            return;
+        var victim = S2CEntityLink.Endpoint.of(living);
+        var pos = victim.position();
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                new PacketDistributor.TargetPoint(pos.x, pos.y, pos.z, 40, world.dimension())),
+                new S2CEntityLink(S2CEntityLink.Style.VOID_WAVE, List.of(victim), S2CEntityLink.Endpoint.of(attacker)));
     }
 
     @Override

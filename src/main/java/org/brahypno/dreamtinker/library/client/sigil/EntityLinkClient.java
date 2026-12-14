@@ -120,6 +120,66 @@ public final class EntityLinkClient {
         }
     }
 
+    // Each swell travels through the hit point. Its lip overtakes the water below, then folds down.
+    private static void voidWave(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 across, Vec3 travel, Vec3 up,
+                                 float age, boolean backlash, boolean reduced, int seed) {
+        int steps = reduced || backlash ? 16 : 32;
+        float phase = seed * 2.39F;
+        for (int wave = 0; wave < (backlash ? 2 : 3); wave++){
+            float time = (age - wave * 3) / 15;
+            if (time <= 0 || time >= 1)
+                continue;
+            float swell = Mth.sin(time * Mth.PI);
+            float advance = time * 1.45F - 1.13F + wave * 0.46F;
+            float lean = wave == 1 ? -0.36F : 0.27F;
+            float height = wave == 1 ? 1.15F : 0.74F;
+            Vec3 lastFoot = null, lastFace = null, lastCrest = null, lastLip = null;
+            int lastAlpha = 0, lastFoam = 0;
+            for (int i = 0; i <= steps; i++){
+                float u = 2F * i / steps - 1;
+                float ripple = Mth.sin(9 * u + phase + wave * 2 - age * 0.28F);
+                float chop = Mth.sin(23 * u + phase + age * 0.42F + wave) * Mth.cos(14 * u - age * 0.21F);
+                float envelope = (1 - u * u) * swell;
+                float lift = height * envelope * (0.95F + 0.21F * ripple + 0.13F * chop);
+                float curl = Mth.clamp(time * 2 - 0.48F + ripple * 0.16F, 0, 1);
+                float depth = advance + lean * u + 0.39F * u * u + 0.09F * ripple;
+                Vec3 base = center.add(across.scale(u * (1.18 + 0.58 * time) + 0.18 * wave - 0.19))
+                                  .add(travel.scale(depth)).add(up.scale(0.07 * ripple));
+                Vec3 foot = base.subtract(travel.scale(0.61 * envelope)).subtract(up.scale(0.32 * envelope));
+                Vec3 face = base.add(up.scale(0.49 * lift)).subtract(travel.scale(0.12 * envelope));
+                Vec3 crest = base.add(up.scale(lift)).add(travel.scale(0.34 * curl * envelope));
+                Vec3 lip = crest.add(travel.scale((0.07 + 0.23 * curl) * envelope))
+                                .subtract(up.scale((0.055 + 0.43 * curl * curl) * lift));
+                int alpha = (int) ((backlash ? 160 : 218) * Math.min(1, 2 * envelope) * swell);
+                int foam = (int) (alpha * Mth.clamp(0.31F + chop + 0.42F * ripple, 0, 1));
+                if (i > 0){
+                    vertex(out, matrix, lastFoot, 0x07051C, 0);
+                    vertex(out, matrix, foot, 0x07051C, 0);
+                    vertex(out, matrix, face, 0x090822, alpha);
+                    vertex(out, matrix, lastFace, 0x090822, lastAlpha);
+                    vertex(out, matrix, lastFace, 0x090822, lastAlpha);
+                    vertex(out, matrix, face, 0x090822, alpha);
+                    vertex(out, matrix, crest, 0x11617A, alpha);
+                    vertex(out, matrix, lastCrest, 0x11617A, lastAlpha);
+                    vertex(out, matrix, lastCrest, 0x81D9DC, lastFoam);
+                    vertex(out, matrix, crest, 0x81D9DC, foam);
+                    vertex(out, matrix, lip, 0x194568, alpha / 2);
+                    vertex(out, matrix, lastLip, 0x194568, lastAlpha / 2);
+                }
+                if (!reduced && foam > 80 && i % 3 == 0){
+                    Vec3 spray = lip.add(up.scale(0.16 * swell + 0.12 * ripple)).add(travel.scale(0.18 * time));
+                    rayRibbon(out, matrix, spray, spray.add(up.scale(0.052)), across.scale(0.026), 0xA4E6E0, foam);
+                }
+                lastFoot = foot;
+                lastFace = face;
+                lastCrest = crest;
+                lastLip = lip;
+                lastAlpha = alpha;
+                lastFoam = foam;
+            }
+        }
+    }
+
     private static void cinderStrike(VertexConsumer out, Matrix4f matrix, Vec3 impact, float age) {
         Vec3 facing = impact.normalize().reverse();
         Vec3 right = new Vec3(-facing.z, 0, facing.x).normalize();
@@ -166,6 +226,7 @@ public final class EntityLinkClient {
 
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
+            case VOID_WAVE -> 21;
             case CINDER_CASCADE -> 7;
             case ECHO_DEFENCE -> 6;
             case RAINBOW_LIGHTS -> 13;
@@ -256,6 +317,33 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.VOID_WAVE){
+                Vec3 point = position(level, link.from, partialTick).subtract(camera);
+                if (point.lengthSqr() <= 40 * 40){
+                    boolean backlash = link.from.entityId() == link.to.entityId();
+                    Entity victim = level.getEntity(link.from.entityId());
+                    boolean self = victim != null && event.getCamera().getEntity() == victim && !event.getCamera().isDetached();
+                    Vec3 direction = link.from.position().subtract(link.to.position()).multiply(1, 0, 1);
+                    if (direction.lengthSqr() < 0.001)
+                        direction = victim == null ? new Vec3(0, 0, 1) : Vec3.directionFromRotation(0, victim.getYRot()).reverse();
+                    Vec3 travel = direction.normalize();
+                    Vec3 across = new Vec3(-travel.z, 0, travel.x);
+                    Vec3 up = new Vec3(0, 1, 0);
+                    double height = victim == null ? 1.8 : victim.getBbHeight();
+                    double scale = backlash ? 0.54 : Mth.clamp(height * 0.45, 0.65, 1.16);
+                    Vec3 center = point.subtract(up.scale(height * 0.37));
+                    if (self){
+                        travel = new Vec3(event.getCamera().getLookVector()).reverse();
+                        across = new Vec3(event.getCamera().getLeftVector());
+                        up = new Vec3(event.getCamera().getUpVector());
+                        center = travel.scale(-1.15).add(up.scale(-0.72)).add(across.scale(0.59));
+                        scale = 0.35;
+                    }
+                    voidWave(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, center, across.scale(scale),
+                             travel.scale(scale), up.scale(scale), age, backlash, reduced, link.from.entityId());
+                }
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.CINDER_CASCADE){
                 Vec3 impact = link.from.position().add(0, 0.25, 0).subtract(camera);
                 if (impact.lengthSqr() <= 40 * 40)
