@@ -20,6 +20,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.UseAnim;
@@ -433,12 +434,20 @@ public final class LegendaryMonstersCompatModifiers {
             Vec3 look = player.getLookAngle().normalize();
             player.setDeltaMovement(player.getDeltaMovement().add(look.scale(1.6)).add(0, 0.15, 0));
             player.hurtMarked = true;
+            List<S2CEntityLink.Endpoint> impacts = new ArrayList<>();
             for (LivingEntity target : targets(player, 4.0)) {
                 if (inFront(player, target, 0.35)){
-                    target.hurt(player.damageSources().playerAttack(player), 6.0f);
-                    target.addEffect(new MobEffectInstance(MobEffects.WITHER, 100, 1));
+                    float before = target.getHealth() + target.getAbsorptionAmount();
+                    boolean hurt = target.hurt(player.damageSources().playerAttack(player), 6.0f)
+                                   && target.getHealth() + target.getAbsorptionAmount() < before;
+                    boolean withered = target.addEffect(new MobEffectInstance(MobEffects.WITHER, 100, 1));
+                    if (hurt || withered)
+                        impacts.add(S2CEntityLink.Endpoint.of(target));
                 }
             }
+            int slot = player.getUsedItemHand() == InteractionHand.OFF_HAND ? Inventory.SLOT_OFFHAND : player.getInventory().selected;
+            DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
+                                  new S2CEntityLink(S2CEntityLink.Style.WITHERING_CHARGE, impacts, S2CEntityLink.Endpoint.of(player), slot));
             cooldown(player, player.getUsedItemHand(), 80);
         }
     }

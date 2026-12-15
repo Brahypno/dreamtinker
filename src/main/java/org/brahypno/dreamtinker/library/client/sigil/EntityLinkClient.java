@@ -29,6 +29,7 @@ import org.brahypno.dreamtinker.library.client.WolfMaterialChangeVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilatorArmorVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilationBurstVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.MonstrousShockVisuals;
+import org.brahypno.dreamtinker.library.compat.legendary_monsters.WitheringChargeVisuals;
 import org.brahypno.dreamtinker.tools.modifiers.traits.Compat.legendary_monsters.LegendaryMonstersCompatModifiers.MonstrousAnchorForce;
 import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.joml.Matrix4f;
@@ -62,6 +63,12 @@ public final class EntityLinkClient {
         }
         if (message.style() == S2CEntityLink.Style.ANNIHILATION_BURST){
             AnnihilationBurstVisuals.play(level, message);
+            return;
+        }
+        if (message.style() == S2CEntityLink.Style.WITHERING_CHARGE){
+            WitheringChargeVisuals.play(level, message);
+            if (level.getEntity(message.recipient().entityId()) instanceof Player player)
+                ChargePose.start(player, message.inventorySlot());
             return;
         }
         if (message.style() == S2CEntityLink.Style.MONSTROUS_SHOCK){
@@ -426,6 +433,7 @@ public final class EntityLinkClient {
     private static void updateLevel(ClientLevel level) {
         if (activeLevel != level){
             ACTIVE.clear();
+            ChargePose.clear();
             FoundationHarvestVfx.clear();
             TrackingTrailVfx.clear();
             activeLevel = level;
@@ -444,6 +452,7 @@ public final class EntityLinkClient {
         long now = level.getGameTime();
         FoundationHarvestVfx.tick(level, now);
         TrackingTrailVfx.tick(level, now);
+        ChargePose.tick(minecraft, now);
         ACTIVE.removeIf(link -> now - link.start >= duration(link.style));
         for (Link link : ACTIVE){
             if (link.style == S2CEntityLink.Style.SWEET_DEATH && now - link.start == 10)

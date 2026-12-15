@@ -73,7 +73,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         DEEP_SLEEP,
         SWEET_DEATH,
         LAST_KISS,
-        MONSTROUS_ANCHOR;
+        MONSTROUS_ANCHOR,
+        WITHERING_CHARGE;
 
         public boolean isOpenSoul() {
             return this == OPEN_SOUL_REPAIR || this == OPEN_SOUL_RESCUE;
@@ -139,7 +140,7 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         buffer.writeEnum(message.style);
         buffer.writeCollection(message.sources, (output, source) -> source.write(output));
         message.recipient.write(buffer);
-        if (message.style == Style.WOLF_MATERIAL_CHANGE)
+        if (message.style == Style.WOLF_MATERIAL_CHANGE || message.style == Style.WITHERING_CHARGE)
             buffer.writeVarInt(message.inventorySlot);
     }
 
@@ -147,7 +148,7 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         Style style = buffer.readEnum(Style.class);
         List<Endpoint> sources = buffer.readList(Endpoint::read);
         Endpoint recipient = Endpoint.read(buffer);
-        int inventorySlot = style == Style.WOLF_MATERIAL_CHANGE ? buffer.readVarInt() : -1;
+        int inventorySlot = style == Style.WOLF_MATERIAL_CHANGE || style == Style.WITHERING_CHARGE ? buffer.readVarInt() : -1;
         return new S2CEntityLink(style, sources, recipient, inventorySlot);
     }
 
