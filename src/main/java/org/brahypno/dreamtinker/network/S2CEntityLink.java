@@ -72,7 +72,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         FOX_BLESSING,
         DEEP_SLEEP,
         SWEET_DEATH,
-        LAST_KISS;
+        LAST_KISS,
+        MONSTROUS_ANCHOR;
 
         public boolean isOpenSoul() {
             return this == OPEN_SOUL_REPAIR || this == OPEN_SOUL_RESCUE;

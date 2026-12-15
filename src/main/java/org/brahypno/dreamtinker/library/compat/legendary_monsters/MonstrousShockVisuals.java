@@ -10,8 +10,12 @@ public final class MonstrousShockVisuals {
     private MonstrousShockVisuals() {}
 
     public static void play(ClientLevel level, Vec3 landing) {
+        play(level, landing, 4F);
+    }
+
+    public static void play(ClientLevel level, Vec3 landing, float radius) {
         // Legendary Monsters' anchor ring uses ten size units per block of radius.
-        var ring = new Circle.RingData(0, Mth.HALF_PI, 22, 1F, 1F, 1F, 1F, 40F, false, Circle.EnumRingBehavior.GROW);
+        var ring = new Circle.RingData(0, Mth.HALF_PI, 22, 1F, 1F, 1F, 1F, radius * 10F, false, Circle.EnumRingBehavior.GROW);
         level.addParticle(ring, landing.x, landing.y + 0.08, landing.z, 0, 0, 0);
 
         var dust = ModParticles.LM_COSY_SMOKE.get();

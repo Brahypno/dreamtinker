@@ -29,6 +29,7 @@ import org.brahypno.dreamtinker.library.client.WolfMaterialChangeVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilatorArmorVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilationBurstVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.MonstrousShockVisuals;
+import org.brahypno.dreamtinker.tools.modifiers.traits.Compat.legendary_monsters.LegendaryMonstersCompatModifiers.MonstrousAnchorForce;
 import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.joml.Matrix4f;
 
@@ -66,6 +67,10 @@ public final class EntityLinkClient {
         if (message.style() == S2CEntityLink.Style.MONSTROUS_SHOCK){
             MonstrousShockVisuals.play(level, message.recipient().position());
             return;
+        }
+        if (message.style() == S2CEntityLink.Style.MONSTROUS_ANCHOR){
+            MonstrousShockVisuals.play(level, message.recipient().position(), MonstrousAnchorForce.RADIUS);
+            // Only the newly stunned targets need a persistent visual.
         }
         if (message.style() == S2CEntityLink.Style.SAW_CUT || message.style() == S2CEntityLink.Style.SAW_OVERHEAT){
             DeathShredderVfx.playContact(level, message);
@@ -189,6 +194,17 @@ public final class EntityLinkClient {
                 lastAlpha = alpha;
                 lastFoam = foam;
             }
+        }
+    }
+
+    private static void drawStunStars(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 left, Vec3 up, float age) {
+        int alpha = (int) (255 * Mth.clamp((DURATION - age) / 7, 0, 1));
+        for (int i = 0; i < 3; i++){
+            double angle = age * 0.32 + i * Mth.TWO_PI / 3;
+            Vec3 star = center.add(0.42 * Math.cos(angle), 0.08 * Math.sin(angle * 2), 0.42 * Math.sin(angle));
+            double size = 0.095 + 0.025 * Math.sin(angle + age * 0.4);
+            rayRibbon(out, matrix, star.subtract(left.scale(size)), star.add(left.scale(size)), up.scale(size * 0.36), 0xFFB72E, alpha);
+            rayRibbon(out, matrix, star.subtract(up.scale(size)), star.add(up.scale(size)), left.scale(size * 0.36), 0xFFF1A2, alpha);
         }
     }
 
@@ -479,6 +495,15 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.MONSTROUS_ANCHOR){
+                Entity target = level.getEntity(link.from.entityId());
+                if (target != null && target.isAlive() && target.distanceToSqr(camera) <= 32 * 32){
+                    Vec3 center = target.getPosition(partialTick).subtract(camera).add(0, target.getBbHeight() + 0.3, 0);
+                    drawStunStars(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, center,
+                                  new Vec3(event.getCamera().getLeftVector()), new Vec3(event.getCamera().getUpVector()), age);
+                }
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.FOX_BLESSING){
                 Vec3 origin = link.from.position();
                 if (origin.distanceToSqr(camera) <= 32 * 32)

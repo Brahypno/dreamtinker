@@ -57,6 +57,7 @@ import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import slimeknights.tconstruct.library.tools.nbt.ToolStack;
 import slimeknights.tconstruct.tools.data.ModifierIds;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -446,6 +447,13 @@ public final class LegendaryMonstersCompatModifiers {
      * Restores the Monstrous Anchor's charged launch/stun and fully charged sweeping hit.
      */
     public static class MonstrousAnchorForce extends ChargedActiveModifier implements MeleeHitModifierHook {
+        public static final float RADIUS = 3.0F;
+
+        private static void playImpact(Player player, Vec3 center, List<S2CEntityLink.Endpoint> stunned) {
+            DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
+                                  new S2CEntityLink(S2CEntityLink.Style.MONSTROUS_ANCHOR, stunned, S2CEntityLink.Endpoint.fixed(center)));
+        }
+
         @Override
         protected void registerHooks(ModuleHookMap.@NotNull Builder hookBuilder) {
             super.registerHooks(hookBuilder);
@@ -463,15 +471,17 @@ public final class LegendaryMonstersCompatModifiers {
             player.hurtMarked = true;
             player.fallDistance = 0;
             MobEffect stun = effect(STUN);
-            for (LivingEntity target : targets(player, 3.0)) {
-                if (stun != null)
-                    target.addEffect(new MobEffectInstance(stun, 60, 0));
-                else
+            List<S2CEntityLink.Endpoint> stunned = new ArrayList<>();
+            for (LivingEntity target : targets(player, RADIUS)) {
+                if (stun != null){
+                    if (target.addEffect(new MobEffectInstance(stun, 60, 0)))
+                        stunned.add(S2CEntityLink.Endpoint.of(target));
+                }else
                     target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 6));
             }
             cooldown(player, player.getUsedItemHand(), 100);
             if (player.level() instanceof ServerLevel server){
-                server.sendParticles(ParticleTypes.CLOUD, player.getX(), player.getY(), player.getZ(), 48, 2.0, 0.2, 2.0, 0.08);
+                playImpact(player, player.position(), stunned);
                 server.playSound(null, player.blockPosition(), SoundEvents.IRON_GOLEM_REPAIR, SoundSource.PLAYERS, 1.0f, 0.8f);
             }
         }
@@ -482,15 +492,13 @@ public final class LegendaryMonstersCompatModifiers {
                 || !context.isFullyCharged() || player.fallDistance != 0)
                 return;
             Vec3 center = context.getTarget().position();
-            AABB area = context.getTarget().getBoundingBox().inflate(3.0);
+            AABB area = context.getTarget().getBoundingBox().inflate(RADIUS);
             for (LivingEntity target : context.getLevel().getEntitiesOfClass(LivingEntity.class, area,
                                                                              entity -> validTarget(player, entity)
-                                                                                       && entity.distanceToSqr(center) <= 3.0 * 3.0)) {
+                                                                                       && entity.distanceToSqr(center) <= RADIUS * RADIUS)) {
                 target.hurt(player.damageSources().playerAttack(player), 6.0f);
             }
-            if (context.getLevel() instanceof ServerLevel server){
-                server.sendParticles(ParticleTypes.SWEEP_ATTACK, center.x, center.y + 1, center.z, 12, 1.5, 0.5, 1.5, 0);
-            }
+            playImpact(player, center, List.of());
         }
     }
 
