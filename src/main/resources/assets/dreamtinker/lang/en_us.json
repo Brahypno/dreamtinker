@@ -304,7 +304,7 @@
   "modifier.dreamtinker.malum_thirsty.description": "If not with Gluttony effect, gain Thirsty;When with Gluttony effect, enhance it.",
   "modifier.dreamtinker.malum_evolution": "Cancerous Predator",
   "modifier.dreamtinker.malum_evolution.flavor": "Thousand Devouring",
-  "modifier.dreamtinker.malum_evolution.description": "Add Magic damage to base damage;And increasing it while using it",
+  "modifier.dreamtinker.malum_evolution.description": "Adds magic damage to base damage. Magic damage gradually increases as you deal melee damage to creatures with spirits.",
   "modifier.dreamtinker.tooltip.evolution": "Need More to increase magic damage: ",
   "modifier.dreamtinker.malum_spirit_defense": "Spirit Defense",
   "modifier.dreamtinker.malum_spirit_defense.flavor": "Love from spirit",

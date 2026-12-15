@@ -1,5 +1,6 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.Compat.malum;
 
+import com.sammy.malum.common.item.food.ConcentratedGluttonyItem;
 import com.sammy.malum.core.handlers.SpiritHarvestHandler;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -49,9 +50,10 @@ public class MalumEvolution extends Modifier implements MeleeDamageModifierHook,
     @Override
     public void afterMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damageDealt) {
         LivingEntity target = ETHelper.getLivingTarget(context.getTarget());
-        if (0 < damageDealt && null != target &&
+        if (0 < damageDealt && null != target && !target.level().isClientSide &&
             0 < SpiritHarvestHandler.getSpiritData(target).map((d) -> d.totalSpirits).orElse(0)){
             int haunted = tool.getPersistentData().getInt(Haunted);
+            int previous = haunted;
             float charge = tool.getPersistentData().getFloat(haunted_change) + damageDealt;
             while (charge >= req(haunted + 1)) {
                 charge -= req(haunted + 1);
@@ -59,6 +61,11 @@ public class MalumEvolution extends Modifier implements MeleeDamageModifierHook,
             }
             tool.getPersistentData().putInt(Haunted, haunted);
             tool.getPersistentData().putFloat(haunted_change, charge);
+
+            boolean grew = haunted > previous;
+            ConcentratedGluttonyItem.createGluttonyVFX(target, grew ? 1.55F : 0.85F);
+            if (grew)
+                ConcentratedGluttonyItem.createGluttonyVFX(context.getAttacker(), 1.05F);
         }
     }
 

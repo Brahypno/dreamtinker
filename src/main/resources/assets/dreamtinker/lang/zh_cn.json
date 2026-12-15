@@ -304,7 +304,7 @@
   "modifier.dreamtinker.malum_thirsty.description": "如果没有暴食效果，则获得饥渴效果；否则强化暴食效果",
   "modifier.dreamtinker.malum_evolution": "病态掠食",
   "modifier.dreamtinker.malum_evolution.flavor": "吞食之秘",
-  "modifier.dreamtinker.malum_evolution.description": "额外将魔法伤害计入基础伤害；并随着击杀生物数量逐渐增加魔法伤害",
+  "modifier.dreamtinker.malum_evolution.description": "额外将魔法伤害计入基础伤害。对拥有精魂的生物造成的近战伤害越多，魔法伤害越高",
   "modifier.dreamtinker.tooltip.evolution": "渴求贪食: ",
   "modifier.dreamtinker.malum_spirit_defense": "精魂之爱",
   "modifier.dreamtinker.malum_spirit_defense.flavor": "精魂护身",
