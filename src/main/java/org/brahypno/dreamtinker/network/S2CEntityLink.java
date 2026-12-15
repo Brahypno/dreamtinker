@@ -74,7 +74,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         SWEET_DEATH,
         LAST_KISS,
         MONSTROUS_ANCHOR,
-        WITHERING_CHARGE;
+        WITHERING_CHARGE,
+        MOSSY_SYMBIOSIS;
 
         public boolean isOpenSoul() {
             return this == OPEN_SOUL_REPAIR || this == OPEN_SOUL_RESCUE;

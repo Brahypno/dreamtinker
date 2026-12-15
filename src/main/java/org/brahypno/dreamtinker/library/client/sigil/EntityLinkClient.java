@@ -29,6 +29,7 @@ import org.brahypno.dreamtinker.library.client.WolfMaterialChangeVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilatorArmorVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilationBurstVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.MonstrousShockVisuals;
+import org.brahypno.dreamtinker.library.compat.legendary_monsters.MossySymbiosisVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.WitheringChargeVisuals;
 import org.brahypno.dreamtinker.tools.modifiers.traits.Compat.legendary_monsters.LegendaryMonstersCompatModifiers.MonstrousAnchorForce;
 import org.brahypno.dreamtinker.network.S2CEntityLink;
@@ -75,6 +76,8 @@ public final class EntityLinkClient {
             MonstrousShockVisuals.play(level, message.recipient().position());
             return;
         }
+        if (message.style() == S2CEntityLink.Style.MOSSY_SYMBIOSIS)
+            MossySymbiosisVisuals.play(level, message.recipient());
         if (message.style() == S2CEntityLink.Style.MONSTROUS_ANCHOR){
             MonstrousShockVisuals.play(level, message.recipient().position(), MonstrousAnchorForce.RADIUS);
             // Only the newly stunned targets need a persistent visual.
@@ -106,6 +109,8 @@ public final class EntityLinkClient {
                 if (message.style().isOathMark())
                     ACTIVE.removeIf(link -> link.style.isOathMark() && sameEndpoint(link.from, source));
                 Particle[] motes = null;
+                if (message.style() == S2CEntityLink.Style.MOSSY_SYMBIOSIS)
+                    motes = new Particle[Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL ? 4 : 1];
                 if (message.style() == S2CEntityLink.Style.BURDEN_BEARER && level.getEntity(message.recipient().entityId()) instanceof LivingEntity holder){
                     var effect = holder.getEffect(DreamtinkerEffects.BurdenBearer.get());
                     int count = effect == null ? 2 : Math.min(4, effect.getAmplifier() + 2);
@@ -498,7 +503,7 @@ public final class EntityLinkClient {
         boolean reduced = minecraft.options.particles().get() != ParticleStatus.ALL;
         for (Link link : ACTIVE){
             if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA || link.style == S2CEntityLink.Style.BURDEN_BEARER
-                || link.style == S2CEntityLink.Style.ECHO_DEFENCE)
+                || link.style == S2CEntityLink.Style.ECHO_DEFENCE || link.style == S2CEntityLink.Style.MOSSY_SYMBIOSIS)
                 continue;
             float partialTick = event.getPartialTick();
             float age = level.getGameTime() - link.start + partialTick;
@@ -1053,7 +1058,9 @@ public final class EntityLinkClient {
             Particle particle = link.motes[mote];
             if (elapsed == 0 && particle == null){
                 boolean flame = link.style == S2CEntityLink.Style.BURDEN_BEARER || repair || (rescue && mote % 2 == 0);
-                particle = engine.createParticle(flame ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.SOUL, point.x, point.y, point.z, 0, 0, 0);
+                var type = link.style == S2CEntityLink.Style.MOSSY_SYMBIOSIS ? ParticleTypes.HAPPY_VILLAGER
+                        : flame ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.SOUL;
+                particle = engine.createParticle(type, point.x, point.y, point.z, 0, 0, 0);
                 if (particle != null){
                     particle.scale(flame ? 0.85f : rescue ? 1.25f : 1.35f - mote * 0.12f);
                     particle.setLifetime(SOUL_FLIGHT_TICKS - 1);

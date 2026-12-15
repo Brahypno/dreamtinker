@@ -165,6 +165,7 @@ public final class LegendaryMonstersCompatModifiers {
     }
 
     public static class MossySymbiosis extends ImmediateActiveModifier implements OnAttackedModifierHook {
+        public static final float RADIUS = 4.0F;
         private static final String COOLDOWN_KEY = "dreamtinker_mossy_symbiosis_until";
 
         public MossySymbiosis() {
@@ -204,17 +205,23 @@ public final class LegendaryMonstersCompatModifiers {
         }
 
         private static void poisonCloud(Player player) {
-            boolean hit = false;
-            for (LivingEntity target : targets(player, 4.0)) {
-                target.addEffect(new MobEffectInstance(MobEffects.POISON, 100, 1));
-                target.hurt(player.damageSources().playerAttack(player), 4.0f);
-                hit = true;
+            var nearby = targets(player, RADIUS);
+            List<S2CEntityLink.Endpoint> sources = new ArrayList<>();
+            for (LivingEntity target : nearby) {
+                boolean poisoned = target.addEffect(new MobEffectInstance(MobEffects.POISON, 100, 1));
+                float before = target.getHealth() + target.getAbsorptionAmount();
+                boolean hurt = target.hurt(player.damageSources().playerAttack(player), 4.0f)
+                               && target.getHealth() + target.getAbsorptionAmount() < before;
+                if ((poisoned || hurt) && sources.size() < 8)
+                    sources.add(S2CEntityLink.Endpoint.of(target));
             }
-            if (hit)
+            float health = player.getHealth();
+            if (!nearby.isEmpty())
                 player.heal(4.0f);
-            if (player.level() instanceof ServerLevel server){
-                server.sendParticles(ParticleTypes.SPORE_BLOSSOM_AIR, player.getX(), player.getY() + 1, player.getZ(), 40, 2, 1, 2, 0.02);
-            }
+            // The cloud always fires. Return motes require a real health gain.
+            DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
+                                  new S2CEntityLink(S2CEntityLink.Style.MOSSY_SYMBIOSIS,
+                                                    player.getHealth() > health ? sources : List.of(), new S2CEntityLink.Endpoint(player.getId(), player.position())));
         }
     }
 
