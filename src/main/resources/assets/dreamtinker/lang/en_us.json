@@ -1077,7 +1077,7 @@
   "modifier.dreamtinker.frost_seal.description": "When the shield is struck directly, it has a 30% chance to freeze the attacker for 3 seconds, doubled to 60% while blocking.",
   "modifier.dreamtinker.ancient_counterspike": "Ancient Counterspike",
   "modifier.dreamtinker.ancient_counterspike.flavor": "The oldest stone remembers how to bite back.",
-  "modifier.dreamtinker.ancient_counterspike.description": "While blocking, reflects 5 damage plus 25% of the incoming damage and has a 50% chance to inflict Bleeding for 5 seconds.",
+  "modifier.dreamtinker.ancient_counterspike.description": "On a successful block, reflects 5 damage plus 25% of the incoming damage and has a 50% chance to inflict Bleeding for 5 seconds.",
   "modifier.dreamtinker.withering_charge": "Withering Charge",
   "modifier.dreamtinker.withering_charge.flavor": "Let the dead wind carry the first blow.",
   "modifier.dreamtinker.withering_charge.description": "Charge the tool, then release to rush forward, damaging and withering enemies ahead.",

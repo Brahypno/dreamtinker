@@ -1077,7 +1077,7 @@
   "modifier.dreamtinker.frost_seal.description": "盾牌受到直接攻击时有 30% 概率冻结攻击者 3 秒，格挡时概率翻倍至 60%。",
   "modifier.dreamtinker.ancient_counterspike": "荒古反刺",
   "modifier.dreamtinker.ancient_counterspike.flavor": "最古老的岩石依然记得如何回咬。",
-  "modifier.dreamtinker.ancient_counterspike.description": "格挡时反弹 5 点加所受伤害 25% 的伤害，并有 50% 概率令攻击者流血 5 秒。",
+  "modifier.dreamtinker.ancient_counterspike.description": "成功格挡时反弹 5 点加来袭伤害 25% 的伤害，并有 50% 概率令攻击者流血 5 秒。",
   "modifier.dreamtinker.withering_charge": "枯朽冲锋",
   "modifier.dreamtinker.withering_charge.flavor": "让亡者之风送出第一击。",
   "modifier.dreamtinker.withering_charge.description": "蓄力后松开以向前冲锋，伤害前方敌人并使其凋零。",

@@ -31,6 +31,9 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.ShieldBlockEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.brahypno.dreamtinker.Dreamtinker;
@@ -134,25 +137,34 @@ public final class LegendaryMonstersCompatModifiers {
         protected abstract void activate(Player player, InteractionHand hand);
     }
 
-    public static class AncientCounterspike extends NoLevelsModifier implements OnAttackedModifierHook {
+    public static class AncientCounterspike extends NoLevelsModifier {
         private static final ThreadLocal<Boolean> REFLECTING = ThreadLocal.withInitial(() -> false);
 
-        @Override
-        protected void registerHooks(ModuleHookMap.@NotNull Builder hookBuilder) {
-            hookBuilder.addHook(this, ModifierHooks.ON_ATTACKED);
-            super.registerHooks(hookBuilder);
+        public AncientCounterspike() {
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onShieldBlock);
         }
 
-        @Override
-        public void onAttacked(
-                IToolStackView tool, ModifierEntry modifier, EquipmentContext context, EquipmentSlot slotType, DamageSource source,
-                float amount, boolean isDirectDamage) {
-            LivingEntity holder = context.getEntity();
-            if (REFLECTING.get() || !holder.isBlocking() || !(source.getEntity() instanceof LivingEntity attacker))
+        private void onShieldBlock(ShieldBlockEvent event) {
+            LivingEntity holder = event.getEntity();
+            if (holder.level().isClientSide || event.isCanceled() || event.getBlockedDamage() <= 0 || REFLECTING.get()
+                || !(event.getDamageSource().getEntity() instanceof LivingEntity attacker))
                 return;
+            ItemStack shield = holder.getUseItem();
+            if (!shield.is(TinkerTags.Items.SHIELDS))
+                return;
+            ToolStack tool = ToolStack.from(shield);
+            if (tool.isBroken() || tool.getModifierLevel(getId()) <= 0)
+                return;
+            float amount = event.getOriginalBlockedDamage();
             REFLECTING.set(true);
             try {
-                attacker.hurt(holder.damageSources().thorns(holder), 5.0f + amount * 0.25f);
+                float before = attacker.getHealth() + attacker.getAbsorptionAmount();
+                if (attacker.hurt(holder.damageSources().thorns(holder), 5.0f + amount * 0.25f)
+                    && attacker.getHealth() + attacker.getAbsorptionAmount() < before){
+                    DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> holder),
+                                          new S2CEntityLink(S2CEntityLink.Style.ANCIENT_COUNTERSPIKE,
+                                                            List.of(S2CEntityLink.Endpoint.of(holder)), S2CEntityLink.Endpoint.of(attacker)));
+                }
                 MobEffect bleeding = effect(BLEEDING);
                 if (bleeding != null && holder.getRandom().nextFloat() < 0.50f){
                     attacker.addEffect(new MobEffectInstance(bleeding, 100, 0));

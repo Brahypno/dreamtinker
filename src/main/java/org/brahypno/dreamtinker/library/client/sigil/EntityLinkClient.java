@@ -109,6 +109,8 @@ public final class EntityLinkClient {
                 if (message.style().isOathMark())
                     ACTIVE.removeIf(link -> link.style.isOathMark() && sameEndpoint(link.from, source));
                 Particle[] motes = null;
+                if (message.style() == S2CEntityLink.Style.ANCIENT_COUNTERSPIKE)
+                    AncientCounterspikeVfx.impact(level, source.position(), message.recipient().position());
                 if (message.style() == S2CEntityLink.Style.MOSSY_SYMBIOSIS)
                     motes = new Particle[Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL ? 4 : 1];
                 if (message.style() == S2CEntityLink.Style.BURDEN_BEARER && level.getEntity(message.recipient().entityId()) instanceof LivingEntity holder){
@@ -408,6 +410,7 @@ public final class EntityLinkClient {
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
             case FOX_BLESSING -> 15;
+            case ANCIENT_COUNTERSPIKE -> 5;
             case SWEET_DEATH -> 15;
             case LAST_KISS -> 22;
             case COUNTER_BLAST -> 11;
@@ -509,6 +512,11 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.ANCIENT_COUNTERSPIKE){
+                if (level.getEntity(link.from.entityId()) instanceof LivingEntity holder && holder.distanceToSqr(camera) < 32 * 32)
+                    AncientCounterspikeVfx.render(event.getPoseStack(), camera, holder, partialTick, age);
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.MONSTROUS_ANCHOR){
                 Entity target = level.getEntity(link.from.entityId());
                 if (target != null && target.isAlive() && target.distanceToSqr(camera) <= 32 * 32){
