@@ -1,7 +1,5 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.Compat.aquamirae;
 
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -17,10 +15,12 @@ import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.jetbrains.annotations.NotNull;
-import org.joml.Vector3f;
 import slimeknights.tconstruct.library.json.LevelingInt;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
@@ -42,11 +42,6 @@ import java.util.*;
 @Mod.EventBusSubscriber(modid = Dreamtinker.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class VoidReenactment extends Modifier implements MeleeHitModifierHook, ProjectileHitModifierHook {
     /**
-     * Dominant cyan from Aquamirae's ship graveyard echo texture. Common-side particle data is dedicated-server safe.
-     */
-    private static final DustParticleOptions ECHO_DUST =
-            new DustParticleOptions(new Vector3f(0x4D / 255.0F, 0xCA / 255.0F, 0xDE / 255.0F), 0.8F);
-    /**
      * Only levels that currently contain a scheduled echo are present here.
      */
     private static final Map<ServerLevel, EchoQueue> PENDING_ECHOES = new IdentityHashMap<>();
@@ -64,13 +59,10 @@ public class VoidReenactment extends Modifier implements MeleeHitModifierHook, P
     }
 
     private static void playEchoEffect(ServerLevel level, LivingEntity target) {
+        var hit = S2CEntityLink.Endpoint.of(target);
+        DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> target),
+                              new S2CEntityLink(S2CEntityLink.Style.VOID_REENACTMENT, List.of(hit), hit));
         double y = target.getY() + target.getBbHeight() * 0.5D;
-        double horizontalSpread = Math.max(0.15D, target.getBbWidth() * 0.35D);
-        double verticalSpread = Math.max(0.2D, target.getBbHeight() * 0.25D);
-        level.sendParticles(ECHO_DUST, target.getX(), y, target.getZ(),
-                            6, horizontalSpread, verticalSpread, horizontalSpread, 0.015D);
-        level.sendParticles(ParticleTypes.SCULK_SOUL, target.getX(), y, target.getZ(),
-                            2, horizontalSpread * 0.5D, verticalSpread * 0.5D, horizontalSpread * 0.5D, 0.01D);
         level.playSound(null, target.getX(), y, target.getZ(), SoundEvents.SCULK_CATALYST_BLOOM,
                         SoundSource.PLAYERS, 0.4F, 0.75F + level.random.nextFloat() * 0.1F);
     }
@@ -155,7 +147,8 @@ public class VoidReenactment extends Modifier implements MeleeHitModifierHook, P
             // The echo lands inside the original hit's immunity window. Clear it for this damage only,
             // otherwise vanilla rejects the smaller follow-up hit.
             target.invulnerableTime = 0;
-            if (target.hurt(source, echo.damage())){
+            float before = target.getHealth() + target.getAbsorptionAmount();
+            if (target.hurt(source, echo.damage()) && target.getHealth() + target.getAbsorptionAmount() < before){
                 playEchoEffect(level, target);
             }
         }

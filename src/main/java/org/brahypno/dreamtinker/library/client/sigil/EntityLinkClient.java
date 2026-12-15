@@ -416,6 +416,7 @@ public final class EntityLinkClient {
             case COUNTER_BLAST -> 11;
             case VOID_WAVE -> 21;
             case CINDER_CASCADE -> 7;
+            case VOID_REENACTMENT -> 5;
             case ECHO_DEFENCE -> 6;
             case RAINBOW_LIGHTS -> 13;
             case DOOM_RAY -> 15;
@@ -467,6 +468,8 @@ public final class EntityLinkClient {
                 cinderSparks(minecraft, link.to.position());
             if (link.style == S2CEntityLink.Style.CINDER_CASCADE && now - link.start == 2)
                 cinderSparks(minecraft, link.from.position().add(0, 0.25, 0));
+            if (link.style == S2CEntityLink.Style.VOID_REENACTMENT)
+                VoidEchoVfx.emit(minecraft, link.from.position(), (int) (now - link.start));
             if (link.style == S2CEntityLink.Style.ECHO_DEFENCE){
                 long age = now - link.start;
                 if (age == 1 || age == 3 || (age == 5 && minecraft.options.particles().get() == ParticleStatus.ALL)){
@@ -506,7 +509,8 @@ public final class EntityLinkClient {
         boolean reduced = minecraft.options.particles().get() != ParticleStatus.ALL;
         for (Link link : ACTIVE){
             if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA || link.style == S2CEntityLink.Style.BURDEN_BEARER
-                || link.style == S2CEntityLink.Style.ECHO_DEFENCE || link.style == S2CEntityLink.Style.MOSSY_SYMBIOSIS)
+                || link.style == S2CEntityLink.Style.ECHO_DEFENCE || link.style == S2CEntityLink.Style.MOSSY_SYMBIOSIS
+                || link.style == S2CEntityLink.Style.VOID_REENACTMENT)
                 continue;
             float partialTick = event.getPartialTick();
             float age = level.getGameTime() - link.start + partialTick;

@@ -76,7 +76,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         MONSTROUS_ANCHOR,
         WITHERING_CHARGE,
         MOSSY_SYMBIOSIS,
-        ANCIENT_COUNTERSPIKE;
+        ANCIENT_COUNTERSPIKE,
+        VOID_REENACTMENT;
 
         public boolean isOpenSoul() {
             return this == OPEN_SOUL_REPAIR || this == OPEN_SOUL_RESCUE;
