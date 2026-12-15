@@ -54,12 +54,13 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
-        if (message.style() == S2CEntityLink.Style.VIEW_TRACING || message.style() == S2CEntityLink.Style.LOVE_SHOOTING){
+        if (message.style() == S2CEntityLink.Style.VIEW_TRACING || message.style() == S2CEntityLink.Style.LOVE_SHOOTING
+            || message.style() == S2CEntityLink.Style.SPIRIT_ACCELERATOR){
             TrackingTrailVfx.play(level, message);
             return;
         }
         if (message.style() == S2CEntityLink.Style.WOLF_MATERIAL_CHANGE){
-            WolfMaterialChangeVisuals.play(message.recipient().entityId(), message.inventorySlot());
+            WolfMaterialChangeVisuals.play(message.recipient().entityId(), message.extraData());
             return;
         }
         if (message.style() == S2CEntityLink.Style.ANNIHILATION_BURST){
@@ -69,7 +70,7 @@ public final class EntityLinkClient {
         if (message.style() == S2CEntityLink.Style.WITHERING_CHARGE){
             WitheringChargeVisuals.play(level, message);
             if (level.getEntity(message.recipient().entityId()) instanceof Player player)
-                ChargePose.start(player, message.inventorySlot());
+                ChargePose.start(player, message.extraData());
             return;
         }
         if (message.style() == S2CEntityLink.Style.MONSTROUS_SHOCK){

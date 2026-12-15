@@ -12,6 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.fml.ModList;
 import org.brahypno.changelib.projectile.GuidanceProfile;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.library.client.DTRenderTypes;
@@ -24,6 +25,7 @@ import org.joml.Vector3f;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiConsumer;
 
 final class TrackingTrailVfx {
     private static final ResourceLocation TEXTURE = Dreamtinker.getLocation("textures/entity/narcissus_fluid_trail_mask.png");
@@ -46,9 +48,18 @@ final class TrackingTrailVfx {
         long now = level.getGameTime();
         for (var source : message.sources()){
             Flight active = FLIGHTS.get(source.entityId());
-            int target = message.recipient().entityId();
-            if (active == null || active.target != target || active.fading)
-                FLIGHTS.put(source.entityId(), new Flight(source, target, now, message.style() == S2CEntityLink.Style.LOVE_SHOOTING));
+            boolean spirit = message.style() == S2CEntityLink.Style.SPIRIT_ACCELERATOR;
+            int target = spirit ? -1 : message.recipient().entityId();
+            // An arrow may acquire a guidance target after launch. Keep one trail for both modifiers.
+            if (active == null || active.fading || (!spirit && active.target != target)){
+                Flight next = new Flight(source, target, now, message.style() == S2CEntityLink.Style.LOVE_SHOOTING);
+                if (active != null && !active.fading)
+                    next.spirit = active.spirit;
+                FLIGHTS.put(source.entityId(), next);
+                active = next;
+            }
+            if (spirit && ModList.get().isLoaded("malum"))
+                active.spirit = MalumTrail.create(message.extraData());
         }
     }
 
@@ -69,12 +80,17 @@ final class TrackingTrailVfx {
             Vec3 origin = arrow.getPosition(partialTick).subtract(camera);
             pose.pushPose();
             pose.translate(origin.x, origin.y, origin.z);
+            if (flight.spirit != null && !flight.rose){
+                DTTrailRenderer.renderEntityTrailVolume(pose, buffer, arrow, partialTick, flight.trail, TEXTURE,
+                                                        flight.spirit.glow, 0.18F, 0.32F, 2, 0.3F);
+            }
             if (flight.rose){
                 DTTrailRenderer.renderEntityTrailVolume(pose, buffer, arrow, partialTick, flight.trail, TEXTURE,
                                                         0xFF39102F, 0.21F, 0.5F, 2, 0.33F);
             }
+            int core = flight.rose ? 0xFFB43561 : flight.spirit != null ? flight.spirit.core : 0xFF675298;
             DTTrailRenderer.renderEntityTrailVolume(pose, buffer, arrow, partialTick, flight.trail, TEXTURE,
-                                                    flight.rose ? 0xFFB43561 : 0xFF675298, flight.rose ? 0.057F : 0.075F, 0.85F, 2, 0.47F);
+                                                    core, flight.rose ? 0.057F : 0.075F, 0.85F, 2, 0.47F);
             pose.popPose();
         }
         buffer.endBatch(DTRenderTypes.additiveTrail(TEXTURE));
@@ -101,7 +117,10 @@ final class TrackingTrailVfx {
         starPoint(out, matrix, center, thin, -size * 0.24F, 0xFFF3FC, alpha);
     }
 
+    record Spirit(int core, int glow, BiConsumer<ClientLevel, Vec3> wisp) {}
+
     private static final class Flight {
+        private Spirit spirit;
         private final DTClientTrail trail;
         private final int id;
         private final int target;
@@ -109,6 +128,7 @@ final class TrackingTrailVfx {
         private Projectile projectile;
         private final boolean rose;
         private boolean fading;
+        private Vec3 lastPosition;
 
         private Flight(S2CEntityLink.Endpoint source, int target, long start, boolean rose) {
             id = source.entityId();
@@ -157,21 +177,31 @@ final class TrackingTrailVfx {
                     return now - start > 3;
                 projectile = spawned;
             }
-            Entity victim = level.getEntity(target);
+            Entity victim = target < 0 ? null : level.getEntity(target);
             if (!fading){
                 Vec3 velocity = projectile.getDeltaMovement();
-                double range = GuidanceProfile.DEFAULT.lockRange();
-                fading = projectile.isRemoved() || projectile.onGround() || velocity.lengthSqr() < 1.0E-8
-                         || victim == null || !victim.isAlive() || now - start > 100
-                         || projectile.distanceToSqr(victim) > range * range
-                         || victim.getBoundingBox().getCenter().subtract(projectile.position()).dot(velocity) <= 0;
+                fading = projectile.isRemoved() || projectile.onGround() || velocity.lengthSqr() < 1.0E-8 || now - start > 100;
+                // Embedded arrows can retain nonzero velocity even after they stop moving.
+                if (spirit != null){
+                    Vec3 current = projectile.position();
+                    fading |= lastPosition != null && current.distanceToSqr(lastPosition) < 1.0E-8;
+                    lastPosition = current;
+                }
+                if (target >= 0){
+                    double range = GuidanceProfile.DEFAULT.lockRange();
+                    fading |= victim == null || !victim.isAlive() || projectile.distanceToSqr(victim) > range * range
+                              || victim.getBoundingBox().getCenter().subtract(projectile.position()).dot(velocity) <= 0;
+                }
             }
             if (fading){
                 trail.tickOnly();
                 return trail.isEmpty();
             }
             sample(projectile.position());
-            if (first && LOCKS.putIfAbsent(target, now + 10) == null && Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL){
+            if (spirit != null && !trail.isEmpty() && Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL
+                && projectile.distanceToSqr(Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()) < 32 * 32)
+                spirit.wisp.accept(level, projectile.position());
+            if (first && victim != null && LOCKS.putIfAbsent(target, now + 10) == null && Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL){
                 double radius = victim.getBbWidth() * 0.55;
                 for (int i = 0; i < 4; i++){
                     double angle = i * Math.PI / 2;

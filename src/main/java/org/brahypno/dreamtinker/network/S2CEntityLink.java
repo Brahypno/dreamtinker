@@ -9,7 +9,7 @@ import org.brahypno.dreamtinker.library.client.sigil.EntityLinkClient;
 import java.util.List;
 import java.util.function.Supplier;
 
-public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipient, int inventorySlot) {
+public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipient, int extraData) {
     public S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipient) {
         this(style, sources, recipient, -1);
     }
@@ -77,7 +77,12 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         WITHERING_CHARGE,
         MOSSY_SYMBIOSIS,
         ANCIENT_COUNTERSPIKE,
-        VOID_REENACTMENT;
+        VOID_REENACTMENT,
+        SPIRIT_ACCELERATOR;
+
+        private boolean hasExtraData() {
+            return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR;
+        }
 
         public boolean isOpenSoul() {
             return this == OPEN_SOUL_REPAIR || this == OPEN_SOUL_RESCUE;
@@ -143,16 +148,16 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         buffer.writeEnum(message.style);
         buffer.writeCollection(message.sources, (output, source) -> source.write(output));
         message.recipient.write(buffer);
-        if (message.style == Style.WOLF_MATERIAL_CHANGE || message.style == Style.WITHERING_CHARGE)
-            buffer.writeVarInt(message.inventorySlot);
+        if (message.style.hasExtraData())
+            buffer.writeVarInt(message.extraData);
     }
 
     public static S2CEntityLink decode(FriendlyByteBuf buffer) {
         Style style = buffer.readEnum(Style.class);
         List<Endpoint> sources = buffer.readList(Endpoint::read);
         Endpoint recipient = Endpoint.read(buffer);
-        int inventorySlot = style == Style.WOLF_MATERIAL_CHANGE || style == Style.WITHERING_CHARGE ? buffer.readVarInt() : -1;
-        return new S2CEntityLink(style, sources, recipient, inventorySlot);
+        int extraData = style.hasExtraData() ? buffer.readVarInt() : -1;
+        return new S2CEntityLink(style, sources, recipient, extraData);
     }
 
     public static void handle(S2CEntityLink message, Supplier<NetworkEvent.Context> contextSupplier) {

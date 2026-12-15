@@ -10,6 +10,9 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraftforge.network.PacketDistributor;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import slimeknights.mantle.client.TooltipKey;
@@ -65,13 +68,20 @@ public class range_accelerator extends Modifier
 
         int level = modifier.getLevel();
         int needed = getRequiredCount(level);
-        if (!consumeRequiredItems(player, needed)){
+        Item consumed = player.getAbilities().instabuild ? null : consumeRequiredItems(player, needed);
+        if (consumed == null && !player.getAbilities().instabuild){
             return;
         }
 
         projectile.setDeltaMovement(projectile.getDeltaMovement().scale(level));
         if (projectile instanceof AbstractArrow launchedArrow){
             launchedArrow.setBaseDamage(launchedArrow.getBaseDamage() + 0.5D * level);
+            if (consumed != null){
+                var source = new S2CEntityLink.Endpoint(launchedArrow.getId(), launchedArrow.position());
+                DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player),
+                                      new S2CEntityLink(S2CEntityLink.Style.SPIRIT_ACCELERATOR, List.of(source),
+                                                        S2CEntityLink.Endpoint.of(player), Item.getId(consumed)));
+            }
         }
     }
 
@@ -100,32 +110,32 @@ public class range_accelerator extends Modifier
         return (int) total;
     }
 
-    private boolean consumeRequiredItems(Player player, int required) {
-        if (required <= 0 || player.getAbilities().instabuild){
-            return true;
-        }
+    @Nullable
+    private Item consumeRequiredItems(Player player, int required) {
+        if (required <= 0 || countAvailable(player) < required)
+            return null;
 
-        if (countAvailable(player) < required){
-            return false;
-        }
-
+        // Mixed payments use the first spirit taken from the inventory for the trail.
+        Item first = null;
         int remaining = required;
         for (ItemStack stack : player.getInventory().items) {
             if (!matches(stack)){
                 continue;
             }
 
+            if (first == null)
+                first = stack.getItem();
             int taken = Math.min(remaining, stack.getCount());
             stack.shrink(taken);
             remaining -= taken;
 
             if (remaining <= 0){
                 player.getInventory().setChanged();
-                return true;
+                return first;
             }
         }
 
-        return false;
+        return null;
     }
 
     private Component getConsumedItemName() {
