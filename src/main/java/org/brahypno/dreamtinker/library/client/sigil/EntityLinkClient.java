@@ -418,6 +418,8 @@ public final class EntityLinkClient {
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
             case FOX_BLESSING -> 15;
+            case HELLFORGED_EDGE, HELLFORGED_WARD -> 14;
+            case HELLFORGED_MINING -> 9;
             case ANCIENT_COUNTERSPIKE -> 5;
             case SWEET_DEATH -> 15;
             case LAST_KISS -> 22;
@@ -524,6 +526,12 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.HELLFORGED_EDGE || link.style == S2CEntityLink.Style.HELLFORGED_WARD
+                || link.style == S2CEntityLink.Style.HELLFORGED_MINING){
+                if (link.from.position().distanceToSqr(camera) < 32 * 32 && ModList.get().isLoaded("bloodmagic"))
+                    HellforgedVfx.draw(buffer, matrix, camera, link.style, link.from.position(), link.to.position(), age / duration(link.style));
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.ANCIENT_COUNTERSPIKE){
                 if (level.getEntity(link.from.entityId()) instanceof LivingEntity holder && holder.distanceToSqr(camera) < 32 * 32)
                     AncientCounterspikeVfx.render(event.getPoseStack(), camera, holder, partialTick, age);

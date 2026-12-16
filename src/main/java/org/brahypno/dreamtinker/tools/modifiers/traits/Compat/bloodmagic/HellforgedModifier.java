@@ -12,8 +12,12 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.utils.CompatUtils.bloodmagic.BloodMagicSoulNetworkReflect;
 import org.brahypno.esotericismtinker.utils.ETHelper;
 import org.jetbrains.annotations.NotNull;
@@ -116,7 +120,17 @@ public class HellforgedModifier extends Modifier implements MeleeDamageModifierH
             return;
         }
 
-        target.hurt(context.makeDamageSource(), edgeDamage(level, cost));
+        // The paid strike must not compete with the triggering hit or replace its immunity threshold.
+        int protection = target.invulnerableTime;
+        float previousDamage = target.lastHurt;
+        try {
+            target.invulnerableTime = 0;
+            if (target.hurt(context.makeDamageSource(), edgeDamage(level, cost)))
+                showArray(player, S2CEntityLink.Style.HELLFORGED_EDGE, S2CEntityLink.Endpoint.of(target), player.position());
+        } finally {
+            target.lastHurt = previousDamage;
+            target.invulnerableTime = protection;
+        }
     }
 
     @Override
@@ -152,6 +166,9 @@ public class HellforgedModifier extends Modifier implements MeleeDamageModifierH
             return amount;
         }
 
+        Vec3 origin = source.getSourcePosition();
+        showArray(player, S2CEntityLink.Style.HELLFORGED_WARD, S2CEntityLink.Endpoint.of(player),
+                  origin == null ? player.position().add(player.getLookAngle()) : origin);
         return Math.max(0, amount - prevented);
     }
 
@@ -192,7 +209,13 @@ public class HellforgedModifier extends Modifier implements MeleeDamageModifierH
             return;
         }
 
-        BloodMagicSoulNetworkReflect.consumeLP(player, miningCost(modifier.getLevel(), tier));
+        if (BloodMagicSoulNetworkReflect.consumeLP(player, miningCost(modifier.getLevel(), tier)))
+            showArray(player, S2CEntityLink.Style.HELLFORGED_MINING, S2CEntityLink.Endpoint.fixed(context.getPos().getCenter()), player.getEyePosition());
+    }
+
+    private static void showArray(Player player, S2CEntityLink.Style style, S2CEntityLink.Endpoint center, Vec3 facing) {
+        var packet = new S2CEntityLink(style, List.of(center), S2CEntityLink.Endpoint.fixed(facing));
+        DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), packet);
     }
 
     @Override

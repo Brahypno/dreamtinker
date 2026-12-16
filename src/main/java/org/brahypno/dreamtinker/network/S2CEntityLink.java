@@ -79,7 +79,10 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         ANCIENT_COUNTERSPIKE,
         VOID_REENACTMENT,
         SPIRIT_ACCELERATOR,
-        MANA_SHIELD;
+        MANA_SHIELD,
+        HELLFORGED_EDGE,
+        HELLFORGED_WARD,
+        HELLFORGED_MINING;
 
         private boolean hasExtraData() {
             return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR || this == MANA_SHIELD;
