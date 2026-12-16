@@ -22,9 +22,8 @@ public class EidolonSapping extends Modifier implements MeleeHitModifierHook, Mo
     private final String sap_time = "eidolon_sapping";
 
     @Override
-    public float beforeMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damage, float baseKnockback, float knockback) {
+    public void afterMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damageDealt) {
         sapping(context, modifier.getLevel());
-        return knockback;
     }
 
     @Override
@@ -34,27 +33,31 @@ public class EidolonSapping extends Modifier implements MeleeHitModifierHook, Mo
 
     private void sapping(ToolAttackContext context, int level) {
         LivingEntity target = ETHelper.getLivingTarget(context.getTarget());
-        if (null == target || target.level().isClientSide)
+        if (target == null || target.level().isClientSide || !target.isAlive() || target.invulnerableTime <= 0)
             return;
-        LivingEntity attacker = context.getAttacker();
-        if (target.invulnerableTime > 0){
-            target.invulnerableTime = 0;
-            float before = target.getHealth();
-            long cur_time = target.level().getGameTime();
-            CompoundTag data = target.getPersistentData();
-            if (data.getLong(sap_time) < cur_time){
-                target.hurt(DamageTypeData.source(target.level(), DamageTypes.WITHER, attacker, null), 2.0f * level);
-                data.putLong(sap_time, cur_time);
+        long now = target.level().getGameTime();
+        CompoundTag data = target.getPersistentData();
+        if (data.contains(sap_time) && data.getLong(sap_time) == now)
+            return;
+        data.putLong(sap_time, now);
 
-                float healing = before - target.getHealth();
-                if (healing > 0){
-                    attacker.heal(healing);
-                    if (!attacker.level().isClientSide)
-                        Networking.sendToTracking(attacker.level(), attacker.blockPosition(),
-                                                  new LifestealEffectPacket(target.blockPosition(), attacker.blockPosition(), 1.0f, 0.125f, 0.1875f));
-                }
-            }
+        LivingEntity attacker = context.getAttacker();
+        float before = target.getHealth();
+        int protection = target.invulnerableTime;
+        target.invulnerableTime = 0;
+        if (!target.hurt(DamageTypeData.source(target.level(), DamageTypes.WITHER, attacker, null), 2.0f * level)){
+            target.invulnerableTime = protection;
+            return;
         }
+
+        float healing = before - target.getHealth();
+        if (healing <= 0)
+            return;
+        float health = attacker.getHealth();
+        attacker.heal(healing);
+        if (attacker.getHealth() > health)
+            Networking.sendToTracking(attacker.level(), attacker.blockPosition(),
+                                      new LifestealEffectPacket(target.blockPosition(), attacker.blockPosition(), 1.0f, 0.125f, 0.1875f));
     }
 
     @Override
