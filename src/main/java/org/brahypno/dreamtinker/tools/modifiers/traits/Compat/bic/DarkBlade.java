@@ -177,10 +177,13 @@ public class DarkBlade extends Modifier implements MeleeHitModifierHook, Monster
             (tool.hasTag(TinkerTags.Items.SWORD) || tool.hasTag(Dreamtinker.mcItemTag("swords")))){//sharpened DarkMetal Sword
             rest = true;
             if (target.getMobType() == MobType.UNDEAD){
-                target.hurt(DreamtinkerDamageTypes.source(level.registryAccess(), DamageTypes.GENERIC, null, attacker),
-                            0 < tool.getModifier(ModifierIds.smite).getLevel() ? 20.0F : 14.0f);
+                boolean damaged = target.hurt(DreamtinkerDamageTypes.source(level.registryAccess(), DamageTypes.GENERIC, null, attacker),
+                                              0 < tool.getModifier(ModifierIds.smite).getLevel() ? 20.0F : 14.0f);
                 if (null != BARBED_ATTACK && !target.hasEffect(BARBED_ATTACK)){
                     target.addEffect(new MobEffectInstance(BARBED_ATTACK, 10, 0, false, false));
+                    if (damaged && level instanceof ServerLevel server)
+                        server.sendParticles(ParticleTypes.ENCHANTED_HIT, target.getX(), target.getY(0.5), target.getZ(),
+                                             10, 0.4, 0.7, 0.4, 0.3);
                 }
             }
             target.addEffect(new MobEffectInstance(MobEffects.POISON, 300, 0));
@@ -370,9 +373,11 @@ public class DarkBlade extends Modifier implements MeleeHitModifierHook, Monster
                 if (null != RAMPANT_RAMPAGE && attacker.hasEffect(RAMPANT_RAMPAGE)){
                     attacker.addEffect(new MobEffectInstance(RAMPANT_RAMPAGE, 9 * 20, 0));
                     attacker.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 20, 0));
-                }else if (null != FURIOUS_RAMPAGE && null != RAMPANT_RAMPAGE && attacker.hasEffect(FURIOUS_RAMPAGE))
-                    attacker.addEffect(new MobEffectInstance(RAMPANT_RAMPAGE, 4 * 20, 0));
-                else if (null != STRONG_RAMPAGE && null != FURIOUS_RAMPAGE && attacker.hasEffect(STRONG_RAMPAGE))
+                }else if (null != FURIOUS_RAMPAGE && null != RAMPANT_RAMPAGE && attacker.hasEffect(FURIOUS_RAMPAGE)){
+                    if (attacker.addEffect(new MobEffectInstance(RAMPANT_RAMPAGE, 4 * 20, 0)) && victim.level() instanceof ServerLevel server &&
+                        ForgeRegistries.PARTICLE_TYPES.getValue(new ResourceLocation("born_in_chaos_v1", "splashofflesh")) instanceof SimpleParticleType splash)
+                        server.sendParticles(splash, victim.getX(), victim.getY(), victim.getZ(), 9, 0.3, 0.3, 0.3, 0.2);
+                }else if (null != STRONG_RAMPAGE && null != FURIOUS_RAMPAGE && attacker.hasEffect(STRONG_RAMPAGE))
                     attacker.addEffect(new MobEffectInstance(FURIOUS_RAMPAGE, 4 * 20, 0));
                 else if (null != MEDIUM_RAMPAGE && null != STRONG_RAMPAGE && attacker.hasEffect(MEDIUM_RAMPAGE))
                     attacker.addEffect(new MobEffectInstance(STRONG_RAMPAGE, 4 * 20, 0));
