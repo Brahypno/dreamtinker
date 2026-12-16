@@ -21,6 +21,8 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.ModList;
+import org.brahypno.dreamtinker.library.compat.ars_nouveau.ManaShieldVisuals;
 import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.common.DreamtinkerEffects;
 import org.brahypno.dreamtinker.library.client.DTRenderTypes;
@@ -54,6 +56,11 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.MANA_SHIELD){
+            if (ModList.get().isLoaded("ars_nouveau"))
+                ManaShieldVisuals.play(level, message);
+            return;
+        }
         if (message.style() == S2CEntityLink.Style.VIEW_TRACING || message.style() == S2CEntityLink.Style.LOVE_SHOOTING
             || message.style() == S2CEntityLink.Style.SPIRIT_ACCELERATOR){
             TrackingTrailVfx.play(level, message);

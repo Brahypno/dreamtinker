@@ -78,10 +78,11 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         MOSSY_SYMBIOSIS,
         ANCIENT_COUNTERSPIKE,
         VOID_REENACTMENT,
-        SPIRIT_ACCELERATOR;
+        SPIRIT_ACCELERATOR,
+        MANA_SHIELD;
 
         private boolean hasExtraData() {
-            return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR;
+            return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR || this == MANA_SHIELD;
         }
 
         public boolean isOpenSoul() {
