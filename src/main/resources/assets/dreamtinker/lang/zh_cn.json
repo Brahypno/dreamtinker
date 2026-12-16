@@ -565,7 +565,7 @@
   "modifier.dreamtinker.eidolon_paladin_bone.description": "工具可用注染之骨进行修复",
   "modifier.dreamtinker.eidolon_reaper": "碎魂收割",
   "modifier.dreamtinker.eidolon_reaper.flavor": "著名收割者",
-  "modifier.dreamtinker.eidolon_reaper.description": "使用这个武器杀死亡灵生物会掉落灵魂碎片，但会使护甲无法掉落",
+  "modifier.dreamtinker.eidolon_reaper.description": "使用这个武器杀死亡灵生物有几率掉落灵魂碎片，但原有的战利品中只会保留护甲",
   "modifier.dreamtinker.eidolon_sapping": "侵蚀",
   "modifier.dreamtinker.eidolon_sapping.flavor": "侵蚀血",
   "modifier.dreamtinker.eidolon_sapping.description": "造成额外的凋零伤害，并根据造成的伤害恢复生命",

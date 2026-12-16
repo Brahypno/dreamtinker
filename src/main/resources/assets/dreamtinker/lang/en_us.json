@@ -565,7 +565,7 @@
   "modifier.dreamtinker.eidolon_paladin_bone.description": "Tool can be repaired using infused bone",
   "modifier.dreamtinker.eidolon_reaper": "Soul reaper",
   "modifier.dreamtinker.eidolon_reaper.flavor": "Famous The Reaper",
-  "modifier.dreamtinker.eidolon_reaper.description": "Kill Undead with this weapon would drop soul shard, But make armor not drop",
+  "modifier.dreamtinker.eidolon_reaper.description": "Killing undead with this weapon has a chance to yield Soul Shards, but only armor is kept from their normal loot.",
   "modifier.dreamtinker.eidolon_sapping": "Sapping",
   "modifier.dreamtinker.eidolon_sapping.flavor": "Sapping the blood",
   "modifier.dreamtinker.eidolon_sapping.description": "Deal extra wither damage and drain life based on damage dealt.",
