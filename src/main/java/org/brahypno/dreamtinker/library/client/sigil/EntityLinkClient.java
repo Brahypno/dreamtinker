@@ -418,6 +418,7 @@ public final class EntityLinkClient {
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
             case FOX_BLESSING -> 15;
+            case ABSORPTION_BREAK -> 15;
             case HELLFORGED_EDGE, HELLFORGED_WARD -> 14;
             case HELLFORGED_MINING -> 9;
             case ANCIENT_COUNTERSPIKE -> 5;
@@ -526,6 +527,13 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.ABSORPTION_BREAK){
+                Vec3 center = link.from.position().subtract(camera);
+                if (center.lengthSqr() < 32 * 32)
+                    drawAbsorptionBreak(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, center,
+                                        link.to.position().subtract(link.from.position()), age, reduced);
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.HELLFORGED_EDGE || link.style == S2CEntityLink.Style.HELLFORGED_WARD
                 || link.style == S2CEntityLink.Style.HELLFORGED_MINING){
                 if (link.from.position().distanceToSqr(camera) < 32 * 32 && ModList.get().isLoaded("bloodmagic"))
@@ -899,6 +907,44 @@ public final class EntityLinkClient {
             }
         }
     }
+    private static void drawAbsorptionBreak(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 direction, float age, boolean reduced) {
+        Vec3 forward = direction.multiply(1, 0, 1).normalize();
+        if (forward.lengthSqr() < 0.001)
+            forward = new Vec3(0, 0, 1);
+        Vec3 across = new Vec3(-forward.z, 0, forward.x);
+        float t = Mth.clamp((age - 1) / 14, 0, 1);
+        double scatter = t * (2 - t);
+        int alpha = (int) (230 * (1 - t * t));
+        // Adjacent amber facets peel off the same curved surface, then tumble independently.
+        for (int row = -2; row <= 2; row++){
+            int span = 5 - Math.abs(row);
+            for (int i = -span; i <= span; i++){
+                if (reduced && (i + row) % 2 != 0)
+                    continue;
+                double seed = Math.sin(i * 37.1 + row * 13.7);
+                double angle = i * 0.215 + scatter * seed * 0.32;
+                Vec3 radial = forward.scale(Math.cos(angle)).add(across.scale(Math.sin(angle)));
+                Vec3 side = new Vec3(-radial.z, 0, radial.x);
+                double lift = row * (0.18 + 0.13 * scatter) + (0.47 + seed * 0.29) * t - 0.92 * t * t;
+                Vec3 p = center.add(radial.scale(0.88 + scatter * (0.56 + seed * 0.31))).add(0, lift, 0);
+                double size = 0.093 * (1 - t * 0.78);
+                double roll = seed * scatter * 3.8;
+                Vec3 x = side.scale(size * Math.cos(roll)).add(0, size * Math.sin(roll), 0);
+                Vec3 y = radial.cross(x).scale(0.94 - 0.43 * scatter);
+                Vec3 a = p.subtract(x).add(y), b = p.subtract(x).subtract(y);
+                Vec3 c = p.add(x).subtract(y), d = p.add(x).add(y);
+                vertex(out, matrix, a, 0xFFF4B5, alpha);
+                vertex(out, matrix, b, 0xD57712, alpha / 3);
+                vertex(out, matrix, c, 0xFFA31C, alpha / 2);
+                vertex(out, matrix, d, 0xFFCD47, alpha);
+                vertex(out, matrix, a, 0xFFFFE0, alpha);
+                vertex(out, matrix, a.lerp(b, 0.16), 0xFFF6B0, alpha);
+                vertex(out, matrix, d.lerp(c, 0.16), 0xFFCE58, alpha);
+                vertex(out, matrix, d, 0xFFF9CD, alpha);
+            }
+        }
+    }
+
     private static void drawCorona(VertexConsumer out, Matrix4f matrix, Vec3 origin, Vec3 facing, float age) {
         Vec3 right = new Vec3(-facing.z, 0, facing.x);
         float expansion = Mth.clamp(age / 3f, 0, 1);

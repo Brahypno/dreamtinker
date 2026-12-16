@@ -359,7 +359,7 @@
   "modifier.dreamtinker.absorption_hit.description": "拥有伤害吸收时，每级增加15%伤害和弹射物力量；完全蓄力的近战攻击施加虚弱，暴击时获得伤害吸收。",
   "modifier.dreamtinker.absorption_hit.attack_damage": "伤害,当有伤害吸收",
   "modifier.dreamtinker.absorption_hit.projectile_damage": "弹射物力量,当有伤害吸收",
-  "modifier.dreamtinker.absorption_defense": "偿裂",
+  "modifier.dreamtinker.absorption_defense": "赎罪之价",
   "modifier.dreamtinker.absorption_defense.flavor": "当封存之物破裂时，暴力将回到真正的持有者手中。",
   "modifier.dreamtinker.absorption_defense.description": "当有伤害吸收时，每级减少%1$s受到伤害，最多减少90%%；伤害吸收被击破时对攻击者施加力量。",
   "modifier.dreamtinker.despair_mist": "薄暮冥冥",
