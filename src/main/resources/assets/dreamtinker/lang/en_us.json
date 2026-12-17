@@ -160,7 +160,7 @@
   "modifier.dreamtinker.tooltip.soul_blessing": "Scapegoat Falling Down: ",
   "modifier.dreamtinker.exiles_faulty": "Exiles Faulty",
   "modifier.dreamtinker.exiles_faulty.flavor": "Completely through Soul",
-  "modifier.dreamtinker.exiles_faulty.description": "When Hit, Reduce max HP according curse; And gain absorption. Alteration to the fourth curse and able to deal full damage.",
+  "modifier.dreamtinker.exiles_faulty.description": "On hit, lower your current health and your target's based on your curse count and gain absorption based on damage. Alters the fourth curse so you can deal full damage to enemies.",
   "modifier.dreamtinker.desolation_ring": "Desolation Ring",
   "modifier.dreamtinker.desolation_ring.flavor": "Make Desolation Great again",
   "modifier.dreamtinker.desolation_ring.description": "Reduces nearby Piglins, Zombified Piglins, Iron Golems and non-boss End creatures to 1 health, then deals one instance of player damage to them; the original ring takes priority",

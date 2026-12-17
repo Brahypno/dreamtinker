@@ -138,6 +138,13 @@ public final class EntityLinkClient {
                     boolean full = Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL;
                     motes = new Particle[rescue ? (full ? 12 : 4) : (full ? 3 : 1)];
                 }
+                if (message.style() == S2CEntityLink.Style.EXILES_FAULTY){
+                    boolean full = Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL;
+                    if ((message.extraData() & S2CEntityLink.EXILES_CUT) != 0)
+                        exilesCut(level, source.position(), message.recipient().position(), full);
+                    if ((message.extraData() & S2CEntityLink.EXILES_RETURN) != 0)
+                        motes = new Particle[full ? 4 : 2];
+                }
                 if (message.style() == S2CEntityLink.Style.SOUL_BLESSING){
                     Minecraft minecraft = Minecraft.getInstance();
                     boolean fullDetail = minecraft.options.particles().get() == ParticleStatus.ALL
@@ -531,7 +538,8 @@ public final class EntityLinkClient {
         for (Link link : ACTIVE){
             if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA || link.style == S2CEntityLink.Style.BURDEN_BEARER
                 || link.style == S2CEntityLink.Style.ECHO_DEFENCE || link.style == S2CEntityLink.Style.MOSSY_SYMBIOSIS
-                || link.style == S2CEntityLink.Style.VOID_REENACTMENT || link.style == S2CEntityLink.Style.SOLAR_AWAY)
+                || link.style == S2CEntityLink.Style.VOID_REENACTMENT || link.style == S2CEntityLink.Style.SOLAR_AWAY
+                || link.style == S2CEntityLink.Style.EXILES_FAULTY)
                 continue;
             float partialTick = event.getPartialTick();
             float age = level.getGameTime() - link.start + partialTick;
@@ -1159,6 +1167,25 @@ public final class EntityLinkClient {
         vertex(out, matrix, to.add(edge.scale(0.60)), color, alpha);
     }
 
+    private static void exilesCut(ClientLevel level, Vec3 from, Vec3 to, boolean full) {
+        Vec3 facing = to.subtract(from).multiply(1, 0, 1).normalize();
+        Vec3 blade = new Vec3(facing.z, 0.84, -facing.x);
+        Vec3 center = from.add(facing.scale(0.36)).add(0, -0.16, 0);
+        int half = full ? 12 : 5;
+        for (int i = -half; i <= half; i++){
+            double t = (double) i / half;
+            Vec3 p = center.add(blade.scale(t * 0.78)).offsetRandom(level.random, 0.065F);
+            var spark = Minecraft.getInstance().particleEngine.createParticle(ParticleTypes.CRIT, p.x, p.y, p.z, 0, 0, 0);
+            if (spark != null){
+                spark.setColor(0.68F, 0.32F, 1);
+                spark.setParticleSpeed(t * blade.x * 0.065, 0.04 + t * 0.04, t * blade.z * 0.065);
+                spark.setLifetime(5 + level.random.nextInt(4));
+            }
+            if (i % 3 == 0)
+                level.addParticle(ParticleTypes.WITCH, p.x, p.y, p.z, 0, 0, 0);
+        }
+    }
+
     private static void moveSoulMotes(ParticleEngine engine, ClientLevel level, Link link, long age) {
         Vec3 from = link.from.position();
         Vec3 to = position(level, link.to, 1);
@@ -1168,6 +1195,7 @@ public final class EntityLinkClient {
             across = new Vec3(1, 0, 0);
         boolean rescue = link.style == S2CEntityLink.Style.OPEN_SOUL_RESCUE;
         boolean repair = link.style == S2CEntityLink.Style.OPEN_SOUL_REPAIR;
+        boolean gold = link.style == S2CEntityLink.Style.EXILES_FAULTY;
         var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
         boolean localRepair = repair && !camera.isDetached() && camera.getEntity() instanceof LivingEntity wearer
                               && wearer.getId() == link.to.entityId();
@@ -1190,10 +1218,12 @@ public final class EntityLinkClient {
             Particle particle = link.motes[mote];
             if (elapsed == 0 && particle == null){
                 boolean flame = link.style == S2CEntityLink.Style.BURDEN_BEARER || repair || (rescue && mote % 2 == 0);
-                var type = link.style == S2CEntityLink.Style.MOSSY_SYMBIOSIS ? ParticleTypes.HAPPY_VILLAGER
+                var type = gold ? ParticleTypes.FIREWORK : link.style == S2CEntityLink.Style.MOSSY_SYMBIOSIS ? ParticleTypes.HAPPY_VILLAGER
                         : flame ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.SOUL;
                 particle = engine.createParticle(type, point.x, point.y, point.z, 0, 0, 0);
                 if (particle != null){
+                    if (gold)
+                        particle.setColor(1, 0.72F + 0.06F * mote, 0.18F);
                     particle.scale(flame ? 0.85f : rescue ? 1.25f : 1.35f - mote * 0.12f);
                     particle.setLifetime(SOUL_FLIGHT_TICKS - 1);
                     link.motes[mote] = particle;

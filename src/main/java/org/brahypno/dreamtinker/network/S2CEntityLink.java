@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.function.Supplier;
 
 public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipient, int extraData) {
+    public static final int EXILES_CUT = 1;
+    public static final int EXILES_RETURN = 2;
+
     public S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipient) {
         this(style, sources, recipient, -1);
     }
@@ -85,10 +88,12 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         HELLFORGED_MINING,
         ABSORPTION_BREAK,
         SOLAR_AWAY,
-        SILKY_CRYSTAL;
+        SILKY_CRYSTAL,
+        EXILES_FAULTY;
 
         private boolean hasExtraData() {
-            return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR || this == MANA_SHIELD;
+            return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR
+                    || this == MANA_SHIELD || this == EXILES_FAULTY;
         }
 
         public boolean isOpenSoul() {
