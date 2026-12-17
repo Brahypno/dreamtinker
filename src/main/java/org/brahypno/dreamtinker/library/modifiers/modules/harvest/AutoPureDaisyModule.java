@@ -3,13 +3,16 @@ package org.brahypno.dreamtinker.library.modifiers.modules.harvest;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -83,10 +86,9 @@ public record AutoPureDaisyModule(float multiplier, InventoryModule input, Inven
     );
     private static final String BOTANIA_MODID = "botania";
     private static final String TAG_TIME = "dreamtinker_daisy_remaining_time";
-    private static final int NO_RECIPE = -1;
     private static final ResourceLocation PURE_DAISY_TYPE_ID = new ResourceLocation("botania", "pure_daisy");
     private static final BlockPos DUMMY_POS = BlockPos.ZERO;
-    private static final Map<Item, DaisyResult> CACHE = new HashMap<>();
+    private static final Map<String, DaisyResult> CACHE = new HashMap<>();
     private static final List<ModuleHook<?>> DEFAULT_HOOKS = HookProvider.defaultHooks(
             ModifierHooks.MELEE_HIT,
             ModifierHooks.MONSTER_MELEE_HIT,
@@ -147,18 +149,18 @@ public record AutoPureDaisyModule(float multiplier, InventoryModule input, Inven
     }
 
     @Nullable
-    private static synchronized DaisyResult getDaisyResult(Level level, ItemStack stack) {
-        if (!isBotaniaLoaded())
-            return null;
-        if (level == null || level.isClientSide || stack.isEmpty() || !(stack.getItem() instanceof BlockItem))
-            return null;
+    private static synchronized DaisyResult getDaisyResult(ServerLevel level, CompoundTag entry) {
         if (!built || cachedRecipeManager.get() != level.getRecipeManager())
             rebuildDaisyCache(level);
-        Item item = stack.getItem();
-        if (CACHE.containsKey(item))
-            return CACHE.get(item);
-        DaisyResult result = findDaisyResult(level, (BlockItem) item);
-        CACHE.put(item, result); // Cache misses as well as matches.
+        // Avoid decoding an unchanged inventory stack on every use, especially for cached misses.
+        String id = entry.getString("id");
+        if (CACHE.containsKey(id))
+            return CACHE.get(id);
+        ItemStack stack = ItemStack.of(entry);
+        if (stack.isEmpty())
+            return null;
+        DaisyResult result = stack.getItem() instanceof BlockItem block ? findDaisyResult(level, block) : null;
+        CACHE.put(id, result);
         return result;
     }
 
@@ -280,7 +282,7 @@ public record AutoPureDaisyModule(float multiplier, InventoryModule input, Inven
     }
 
     private void processItems(IToolStackView tool, ModifierEntry modifier, Level level, @Nullable LivingEntity holder, float amount) {
-        if (!isBotaniaLoaded())
+        if (!(level instanceof ServerLevel server) || !isBotaniaLoaded())
             return;
         if (!input.condition().matches(tool, modifier) || amount <= 0)
             return;
@@ -292,31 +294,30 @@ public record AutoPureDaisyModule(float multiplier, InventoryModule input, Inven
 
         ListTag list = data.get(key, InventoryModule.GET_COMPOUND_LIST);
         float daisyPower = amount * multiplier;
+        int slots = Math.min(input.getSlots(tool, modifier), output.getSlots(tool, modifier));
+        boolean converted = false;
 
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
+            int slot = entry.getInt(TAG_SLOT);
+            if (slot < 0 || slot >= slots)
+                continue;
             int time = entry.getInt(TAG_TIME);
-            ItemStack stack = null;
             DaisyResult recipe = null;
 
-            if (time == 0){
-                time = NO_RECIPE;
-                stack = ItemStack.of(entry);
-                recipe = getDaisyResult(level, stack);
-                if (recipe != null)
-                    time = recipe.time();
-                entry.putInt(TAG_TIME, time);
+            // Cache misses belong to the current recipe manager, not permanently to the item NBT.
+            if (time <= 0){
+                recipe = getDaisyResult(server, entry);
+                if (recipe == null)
+                    continue;
+                time = recipe.time();
             }
-
-            if (time < 0)
-                continue;
 
             if (time > daisyPower){
                 entry.putInt(TAG_TIME, Math.max(1, Math.round(time - daisyPower)));
                 continue;
             }
 
-            int slot = entry.getInt(TAG_SLOT);
             ItemStack currentResult = output.getStack(tool, modifier, slot);
             int maxStackSize = 0;
 
@@ -328,21 +329,15 @@ public record AutoPureDaisyModule(float multiplier, InventoryModule input, Inven
                 }
             }
 
-            if (stack == null)
-                stack = ItemStack.of(entry);
-            if (!stack.isEmpty() && recipe == null)
-                recipe = getDaisyResult(level, stack);
+            if (recipe == null)
+                recipe = getDaisyResult(server, entry);
 
             if (recipe == null){
-                entry.putInt(TAG_TIME, NO_RECIPE);
+                entry.remove(TAG_TIME);
                 continue;
             }
 
-            ItemStack result = recipe.output().copy();
-            if (result.isEmpty()){
-                entry.putInt(TAG_TIME, NO_RECIPE);
-                continue;
-            }
+            ItemStack result = recipe.output();
 
             if (maxStackSize == 0)
                 maxStackSize = Math.min(result.getMaxStackSize(), output.getSlotLimit(tool, modifier, slot));
@@ -353,8 +348,11 @@ public record AutoPureDaisyModule(float multiplier, InventoryModule input, Inven
                 continue;
             }
 
+            ItemStack stack = ItemStack.of(entry);
+            if (stack.isEmpty())
+                continue;
             if (currentResult.isEmpty()){
-                output.setStack(tool, modifier, slot, result);
+                output.setStack(tool, modifier, slot, result.copy());
             }else {
                 currentResult.grow(result.getCount());
                 output.setStack(tool, modifier, slot, currentResult);
@@ -369,8 +367,34 @@ public record AutoPureDaisyModule(float multiplier, InventoryModule input, Inven
                 entry.putInt(TAG_TIME, recipe.time());
             }
 
-            if (holder != null){
-                level.playSound(null, holder.getX(), holder.getY(), holder.getZ(), SoundEvents.GRASS_PLACE, holder.getSoundSource(), 0.8f, 1.15f);
+            converted = true;
+        }
+
+        if (converted && holder != null){
+            server.playSound(null, holder.getX(), holder.getY(), holder.getZ(), SoundEvents.GRASS_PLACE, holder.getSoundSource(), 0.8f, 1.15f);
+            if (DaisyParticles.WISP != null){
+                Vec3 front = Vec3.directionFromRotation(0, holder.getYRot());
+                double side = holder.getMainArm() == HumanoidArm.RIGHT ? 0.32 : -0.32;
+                if (!holder.getMainHandItem().is(tool.getItem()))
+                    side = holder.getOffhandItem().is(tool.getItem()) ? -side : 0;
+                Vec3 point = holder.position().add(-front.z * side, holder.getBbHeight() * 0.52, front.x * side).add(front.scale(0.78));
+                server.sendParticles(DaisyParticles.WISP, point.x, point.y, point.z, 14, 0.13, 0.10, 0.12, 0.01);
+            }
+        }
+    }
+
+    private static final class DaisyParticles {
+        @Nullable
+        private static final ParticleOptions WISP = createWisp();
+
+        @Nullable
+        private static ParticleOptions createWisp() {
+            try {
+                return (ParticleOptions) Class.forName("vazkii.botania.client.fx.WispParticleData")
+                        .getMethod("wisp", float.class, float.class, float.class, float.class)
+                        .invoke(null, 0.32f, 1f, 1f, 1f);
+            } catch (ReflectiveOperationException | LinkageError ignored) {
+                return null;
             }
         }
     }
