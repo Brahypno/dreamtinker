@@ -73,15 +73,14 @@ public final class SentientWillState {
      * 不要在 mining speed / after block break 调用。
      */
     public static boolean refreshFromPlayer(IToolStackView tool, Player player) {
-        boolean hadState = hasState(tool);
-        CompoundTag oldTag = state(tool.getPersistentData());
-        String oldType = oldTag.getString(TYPE);
-
         Object type = BloodMagicWillReflect.getLargestWillType(player);
         double will = BloodMagicWillReflect.getTotalDemonWill(type, player);
 
         String typeName = will > 0 ? normalizeType(type) : "default";
         int level = getLevel(will);
+        CompoundTag previous = state(tool.getPersistentData());
+        if (typeName.equals(previous.getString(TYPE)) && previous.contains(LEVEL) && previous.getInt(LEVEL) == level)
+            return false;
 
         CompoundTag tag = new CompoundTag();
         tag.putString(TYPE, typeName);
@@ -96,7 +95,7 @@ public final class SentientWillState {
         tag.putFloat(STATIC_DROP, level >= 0 ? STATIC_DROP_VALUE[level] : 1);
 
         tool.getPersistentData().put(DATA_KEY, tag);
-        return !hadState || !oldType.equals(typeName);
+        return true;
     }
 
     public static boolean hasState(IToolStackView tool) {

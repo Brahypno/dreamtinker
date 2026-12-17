@@ -156,12 +156,11 @@ public class SentientWillModifier extends NoLevelsModifier implements ToolStatsM
             }
         }
 
-        if (!changed){
-            return;
-        }
-
-        tool.setMaterials(mats);
-        tool.rebuildStats();
+        // setMaterials already rebuilds the stats. A tier change alone keeps the same variant.
+        if (changed)
+            tool.setMaterials(mats);
+        else
+            tool.rebuildStats();
         tool.updateStack(stack);
     }
 
