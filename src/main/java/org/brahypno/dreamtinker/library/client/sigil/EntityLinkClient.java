@@ -140,6 +140,8 @@ public final class EntityLinkClient {
                 }
                 if (message.style() == S2CEntityLink.Style.SUNLESS)
                     spawnCoronaEmbers(level, source.position(), message.recipient().position().subtract(source.position()));
+                if (message.style() == S2CEntityLink.Style.SOLAR_AWAY)
+                    solarPulse(level, source.position(), message.recipient().position());
                 if (message.style() == S2CEntityLink.Style.CROSSING_BURST)
                     CrossingVfx.spawnBurstSnow(level, source.position());
                 if (message.style() == S2CEntityLink.Style.SOUL_RAGE)
@@ -418,6 +420,7 @@ public final class EntityLinkClient {
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
             case FOX_BLESSING -> 15;
+            case SOLAR_AWAY -> 1;
             case ABSORPTION_BREAK -> 15;
             case HELLFORGED_EDGE, HELLFORGED_WARD -> 14;
             case HELLFORGED_MINING -> 9;
@@ -521,7 +524,7 @@ public final class EntityLinkClient {
         for (Link link : ACTIVE){
             if (link.style == S2CEntityLink.Style.ANNIHILATOR_SUPERNOVA || link.style == S2CEntityLink.Style.BURDEN_BEARER
                 || link.style == S2CEntityLink.Style.ECHO_DEFENCE || link.style == S2CEntityLink.Style.MOSSY_SYMBIOSIS
-                || link.style == S2CEntityLink.Style.VOID_REENACTMENT)
+                || link.style == S2CEntityLink.Style.VOID_REENACTMENT || link.style == S2CEntityLink.Style.SOLAR_AWAY)
                 continue;
             float partialTick = event.getPartialTick();
             float age = level.getGameTime() - link.start + partialTick;
@@ -975,6 +978,28 @@ public final class EntityLinkClient {
 
     private static Vec3 coronaPoint(Vec3 center, Vec3 right, double angle, double radius) {
         return center.add(right.scale(Math.cos(angle) * radius)).add(0, Math.sin(angle) * radius, 0);
+    }
+
+    private static void solarPulse(ClientLevel level, Vec3 target, Vec3 push) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.gameRenderer.getMainCamera().getPosition().distanceToSqr(target) > 32 * 32)
+            return;
+        Vec3 center = target.subtract(push.scale(0.38)).add(0, -0.22, 0);
+        Vec3 right = new Vec3(-push.z, 0, push.x);
+        int count = mc.options.particles().get() == ParticleStatus.ALL ? 36 : 12;
+        for (int i = 0; i < count; i++){
+            Vec3 radial = coronaPoint(Vec3.ZERO, right, i * Math.PI * 2 / count, 1);
+            Vec3 point = center.add(radial.scale(0.39 + level.random.nextDouble() * 0.08));
+            Vec3 velocity = push.scale(0.15 + level.random.nextDouble() * 0.06).add(radial.scale(i % 3 == 0 ? 0.17 : 0.095));
+            boolean ember = i % 3 == 0;
+            Particle spark = mc.particleEngine.createParticle(ember ? ParticleTypes.SMALL_FLAME : ParticleTypes.FIREWORK,
+                    point.x, point.y, point.z, velocity.x, velocity.y, velocity.z);
+            if (spark != null){
+                spark.setLifetime(6 + level.random.nextInt(5));
+                if (!ember)
+                    spark.setColor(1, 0.65F + level.random.nextFloat() * 0.32F, 0.23F);
+            }
+        }
     }
 
     private static void spawnCoronaEmbers(ClientLevel level, Vec3 origin, Vec3 facing) {
