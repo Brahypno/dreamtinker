@@ -132,6 +132,7 @@ public class Dreamtinker {
             if (ModList.get().isLoaded("enigmaticlegacy") && !configCompactDisabled("enigmaticlegacy")){
                 forgeEventBus.addGenericListener(ItemStack.class, addUnholyWater::attachCaps);
                 forgeEventBus.addListener(EL_events::onLivingDeath);
+                forgeEventBus.addListener(EventPriority.LOWEST, EL_events::onEldritchPanKill);
                 forgeEventBus.addListener(EventPriority.LOWEST, EL_events::onLivingDrops);
                 forgeEventBus.addListener(EL_events::onEntityJoinLevel);
             }

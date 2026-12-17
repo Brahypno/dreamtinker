@@ -28,8 +28,6 @@ import org.brahypno.dreamtinker.common.DreamtinkerTagKeys;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.dreamtinker.utils.CompatUtils.EnigmaticLegacyCompat;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
-import org.brahypno.esotericismtinker.utils.MessagesUtil;
-import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 import slimeknights.tconstruct.library.tools.nbt.ToolStack;
 
 import java.util.ArrayList;
@@ -41,16 +39,6 @@ import static org.brahypno.dreamtinker.tools.modifiers.traits.Compat.enigmaticLe
 
 public class EL_events {
 
-    private static boolean addKillIfNotPresent(ItemStack pan, ResourceLocation mob) {
-        List<ResourceLocation> kills = EnigmaticLegacyCompat.eldritchPanUniqueKills(pan);
-        if (kills.size() < EnigmaticLegacyCompat.eldritchPanUniqueGainLimit() && !kills.contains(mob)){
-            EnigmaticLegacyCompat.addEldritchPanUniqueKill(pan, mob);
-            return true;
-        }else {
-            return false;
-        }
-    }
-
     public static void onLivingDeath(LivingDeathEvent event) {
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide || event.isCanceled())
@@ -61,22 +49,21 @@ public class EL_events {
                     event.setCanceled(true);
                     player.setHealth(1);
                 }
-        if (event.getSource().getDirectEntity() instanceof ServerPlayer attacker){
-            ItemStack weapon = attacker.getMainHandItem();
+    }
 
-            if (0 < ETModifierCheck.getMainhandModifierLevel(attacker, DreamtinkerModifiers.eldritch_pan.getId())){
-                ResourceLocation killedType = ForgeRegistries.ENTITY_TYPES.getKey(event.getEntity().getType());
+    public static void onEldritchPanKill(LivingDeathEvent event) {
+        if (event.isCanceled() || !(event.getSource().getDirectEntity() instanceof ServerPlayer attacker)
+            || ETModifierCheck.getMainhandModifierLevel(attacker, DreamtinkerModifiers.eldritch_pan.getId()) <= 0)
+            return;
+        ItemStack weapon = attacker.getMainHandItem();
+        ResourceLocation type = ForgeRegistries.ENTITY_TYPES.getKey(event.getEntity().getType());
+        if (!EnigmaticLegacyCompat.addEldritchPanKillIfNotPresent(weapon, type))
+            return;
 
-                if (addKillIfNotPresent(weapon, killedType)){
-                    MessagesUtil.clientChat(Component.translatable("message.enigmaticlegacy.eldritch_pan_buff")
-                                                     .withStyle(ChatFormatting.GOLD), false);
-                    ToolStack toolstack = ToolStack.from(weapon);
-                    ModDataNBT nbt = toolstack.getPersistentData();
-                    nbt.putInt(TAG_PAN, EnigmaticLegacyCompat.eldritchPanKillCount(weapon));
-                    toolstack.updateStack(weapon);
-                }
-            }
-        }
+        ToolStack tool = ToolStack.from(weapon);
+        tool.getPersistentData().putInt(TAG_PAN, EnigmaticLegacyCompat.eldritchPanKillCount(weapon));
+        tool.updateStack(weapon);
+        attacker.sendSystemMessage(Component.translatable("message.enigmaticlegacy.eldritch_pan_buff").withStyle(ChatFormatting.GOLD));
     }
 
     private static final double DESOLATION_RANGE = 128.0D;
