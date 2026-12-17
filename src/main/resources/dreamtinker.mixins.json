@@ -8,6 +8,7 @@
   "mixins": [
     "isInvertedHealAndHarmMixin",
     "LivingEntityMixin",
+    "KnockbackCounterModuleMixin",
     "SelfMobEffectModuleMixin",
     "GeneralCompat.ExtraSCYTHEModifier"
   ],
