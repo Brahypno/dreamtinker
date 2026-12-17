@@ -13,6 +13,7 @@
     "compat.ars_nouveau.SpellPartPositionAccessor",
     "compat.bloodmagic.LivingStatsMixin",
     "compat.bloodmagic.LivingUtilMixin",
+    "compat.enigmaticlegacy.AOEMiningHelperMixin",
     "compat.enigmaticlegacy.EnigmaticEventHandlerMixin",
     "compat.enigmaticlegacy.SuperpositionHandlerMixin",
     "compat.goety.DarkAltarBlockEntityMixin",

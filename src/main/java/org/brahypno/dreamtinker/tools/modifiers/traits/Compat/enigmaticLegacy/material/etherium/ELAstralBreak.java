@@ -1,8 +1,8 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.Compat.enigmaticLegacy.material.etherium;
 
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import org.brahypno.dreamtinker.utils.CompatUtils.EnigmaticLegacyCompat;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.tconstruct.library.modifiers.Modifier;
@@ -11,7 +11,10 @@ import slimeknights.tconstruct.library.modifiers.ModifierHooks;
 import slimeknights.tconstruct.library.modifiers.hook.mining.BlockBreakModifierHook;
 import slimeknights.tconstruct.library.module.ModuleHookMap;
 import slimeknights.tconstruct.library.tools.context.ToolHarvestContext;
+import slimeknights.tconstruct.library.tools.helper.ToolHarvestLogic;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
+
+import java.util.function.BiConsumer;
 
 public class ELAstralBreak extends Modifier implements BlockBreakModifierHook {
     @Override
@@ -20,27 +23,35 @@ public class ELAstralBreak extends Modifier implements BlockBreakModifierHook {
         super.registerHooks(hookBuilder);
     }
 
-    private static final ThreadLocal<Boolean> CALLING_ASTRAL = ThreadLocal.withInitial(() -> false);
-
     @Override
     public void afterBlockBreak(IToolStackView tool, ModifierEntry modifier, ToolHarvestContext context) {
-        if (context.isAOE() || CALLING_ASTRAL.get())
+        var player = context.getPlayer();
+        if (context.isAOE() || context.isProjectile() || player == null)
             return;
 
-        Level level = context.getWorld();
-        if (level.isClientSide || !(context.getLiving() instanceof Player player))
+        var level = context.getWorld();
+        BlockPos origin = context.getPos();
+        EnigmaticLegacyCompat.spawnFlameParticles(level, origin);
+        if (!context.canHarvest() || !EnigmaticLegacyCompat.astralAreaEnabled(player))
             return;
-
         ItemStack stack = player.getMainHandItem();
-        if (stack.isEmpty())
+        int width = EnigmaticLegacyCompat.astralBreakerMiningRadius();
+        if (width < 0 || stack.isEmpty())
             return;
+        EnigmaticLegacyCompat.harvestAstralArea(player, stack, context.getState(), origin, context.getSideHit(),
+                                               width + EnigmaticLegacyCompat.etheriumAOEBoost(player),
+                                               EnigmaticLegacyCompat.astralBreakerMiningDepth(), new AstralHarvest(tool, stack, context));
+    }
 
-        CALLING_ASTRAL.set(true);
-        try {
-            EnigmaticLegacyCompat.astralBreakerMineBlock(stack, level, context.getState(), context.getTargetedPos(), player);
-        }
-        finally {
-            CALLING_ASTRAL.set(false);
+    public record AstralHarvest(IToolStackView tool, ItemStack stack, ToolHarvestContext context) implements BiConsumer<BlockPos, BlockState> {
+        @Override
+        public void accept(BlockPos pos, BlockState state) {
+            if (tool.isBroken() || context.getLiving().getMainHandItem() != stack)
+                return;
+            var extra = context.forPosition(pos, state);
+            var level = context.getWorld();
+            if (extra.canHarvest() && ToolHarvestLogic.breakExtraBlock(tool, stack, extra) && !level.getBlockState(pos).equals(state))
+                EnigmaticLegacyCompat.spawnFlameParticles(level, pos);
         }
     }
 }

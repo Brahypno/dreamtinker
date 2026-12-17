@@ -4,6 +4,7 @@ import com.aizistral.enigmaticlegacy.config.EtheriumConfigHandler;
 import com.aizistral.enigmaticlegacy.config.OmniconfigHandler;
 import com.aizistral.enigmaticlegacy.effects.GrowingBloodlustEffect;
 import com.aizistral.enigmaticlegacy.handlers.SuperpositionHandler;
+import com.aizistral.enigmaticlegacy.helpers.AOEMiningHelper;
 import com.aizistral.enigmaticlegacy.items.AstralBreaker;
 import com.aizistral.enigmaticlegacy.items.CursedRing;
 import com.aizistral.enigmaticlegacy.items.EldritchPan;
@@ -16,7 +17,7 @@ import com.aizistral.enigmaticlegacy.triggers.UseUnholyGrailTrigger;
 import org.brahypno.dreamtinker.Dreamtinker;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -24,7 +25,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 public final class EnigmaticLegacyCompat {
@@ -263,10 +264,8 @@ public final class EnigmaticLegacyCompat {
     }
 
     public static void spawnFlameParticles(Level level, BlockPos pos) {
-        if (level instanceof ServerLevel server){
-            server.sendParticles(ParticleTypes.FLAME, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
-                                 18, 0.35D, 0.35D, 0.35D, 0.02D);
-        }
+        if (!level.isClientSide && loaded())
+            Loaded.spawnFlameParticles(level, pos);
     }
 
     public static void indicateCursedOnesOnly(List<Component> list, @Nullable Player player) {
@@ -313,12 +312,15 @@ public final class EnigmaticLegacyCompat {
         list.add(Component.translatable(key, (Object[]) components));
     }
 
-    public static boolean astralBreakerMineBlock(ItemStack stack, Level level, BlockState state, BlockPos pos, LivingEntity entity) {
-        if (stack == null || stack.isEmpty() || level == null || state == null || pos == null || entity == null || !loaded())
-            return false;
-        return Loaded.astralBreakerMineBlock(stack, level, state, pos, entity);
+    public static boolean astralAreaEnabled(Player player) {
+        return loaded() && (!player.isCrouching() || Loaded.disableAOEShiftSuppression());
     }
 
+    public static void harvestAstralArea(ServerPlayer player, ItemStack stack, BlockState state, BlockPos origin, Direction face,
+                                         int width, int depth, BiConsumer<BlockPos, BlockState> harvest) {
+        if (loaded())
+            Loaded.harvestAstralArea(player, stack, state, origin, face, width, depth, harvest);
+    }
     public static int eldritchPanKillCount(ItemStack pan) {
         CompoundTag tag = pan == null ? null : pan.getTag();
         if (tag != null && tag.contains(PAN_UNIQUE_KILLS, Tag.TAG_LIST))
@@ -568,8 +570,24 @@ public final class EnigmaticLegacyCompat {
             EldritchPan.HOLDING_DURATIONS.put(player, ticks);
         }
 
-        private static boolean astralBreakerMineBlock(ItemStack stack, Level level, BlockState state, BlockPos pos, LivingEntity entity) {
-            return call(() -> EnigmaticItems.ASTRAL_BREAKER.mineBlock(stack, level, state, pos, entity), false);
+        private static boolean disableAOEShiftSuppression() {
+            return call(() -> OmniconfigHandler.disableAOEShiftSuppression.getValue(), false);
+        }
+
+        private static void harvestAstralArea(ServerPlayer player, ItemStack stack, BlockState state, BlockPos origin, Direction face,
+                                              int width, int depth, BiConsumer<BlockPos, BlockState> harvest) {
+            var breaker = EnigmaticItems.ASTRAL_BREAKER;
+            if (breaker.isCorrectToolForDrops(stack, state))
+                AOEMiningHelper.harvestCube(player.serverLevel(), player, face, origin,
+                                            candidate -> breaker.isCorrectToolForDrops(stack, candidate),
+                                            width, depth, true, origin, stack, harvest);
+        }
+
+        private static void spawnFlameParticles(Level level, BlockPos pos) {
+            call(() -> {
+                EnigmaticItems.ASTRAL_BREAKER.spawnFlameParticles(level, pos);
+                return true;
+            }, false);
         }
     }
 }
