@@ -89,7 +89,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         ABSORPTION_BREAK,
         SOLAR_AWAY,
         SILKY_CRYSTAL,
-        EXILES_FAULTY;
+        EXILES_FAULTY,
+        WILDEN_CHARGE;
 
         private boolean hasExtraData() {
             return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR

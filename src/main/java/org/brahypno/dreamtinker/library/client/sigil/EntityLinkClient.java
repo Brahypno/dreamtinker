@@ -53,11 +53,35 @@ public final class EntityLinkClient {
 
     private EntityLinkClient() {}
 
+    private static void wildenImpact(ClientLevel level, Vec3 from, Vec3 contact) {
+        Vec3 forward = contact.subtract(from).normalize();
+        Vec3 side = new Vec3(-forward.z, 0, forward.x).normalize();
+        if (side.lengthSqr() == 0)
+            side = new Vec3(1, 0, 0);
+        Vec3 up = forward.cross(side);
+        int count = Minecraft.getInstance().options.particles().get() == ParticleStatus.ALL ? 16 : 8;
+        double start = level.random.nextDouble() * Math.PI;
+        for (int i = 0; i < count; i++){
+            double angle = start + i * Math.PI * 2 / count;
+            Vec3 radial = side.scale(Math.cos(angle)).add(up.scale(Math.sin(angle)));
+            Vec3 pos = contact.add(radial.scale(0.32 + level.random.nextDouble() * 0.08));
+            Vec3 speed = radial.scale(0.16).add(forward.scale(0.12));
+            level.addParticle(ParticleTypes.POOF, pos.x, pos.y, pos.z, speed.x, speed.y, speed.z);
+            if (i % 2 == 0)
+                level.addParticle(ParticleTypes.CRIT, contact.x, contact.y, contact.z, speed.x * 2, speed.y * 2, speed.z * 2);
+        }
+    }
+
     public static void play(S2CEntityLink message) {
         ClientLevel level = Minecraft.getInstance().level;
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.WILDEN_CHARGE){
+            for (var source : message.sources())
+                wildenImpact(level, source.position(), message.recipient().position());
+            return;
+        }
         if (message.style() == S2CEntityLink.Style.SILKY_CRYSTAL){
             for (var source : message.sources())
                 crystalShatter(level, source.position(), message.recipient().position());
