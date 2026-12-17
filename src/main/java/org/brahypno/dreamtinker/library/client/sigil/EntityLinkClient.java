@@ -10,11 +10,13 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -56,6 +58,11 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.SILKY_CRYSTAL){
+            for (var source : message.sources())
+                crystalShatter(level, source.position(), message.recipient().position());
+            return;
+        }
         if (message.style() == S2CEntityLink.Style.MANA_SHIELD){
             if (ModList.get().isLoaded("ars_nouveau"))
                 ManaShieldVisuals.play(level, message);
@@ -978,6 +985,32 @@ public final class EntityLinkClient {
 
     private static Vec3 coronaPoint(Vec3 center, Vec3 right, double angle, double radius) {
         return center.add(right.scale(Math.cos(angle) * radius)).add(0, Math.sin(angle) * radius, 0);
+    }
+
+    private static void crystalShatter(ClientLevel level, Vec3 center, Vec3 miner) {
+        Minecraft mc = Minecraft.getInstance();
+        var quartz = new ItemParticleOption(ParticleTypes.ITEM, Items.QUARTZ.getDefaultInstance());
+        Vec3 toward = miner.subtract(center).normalize();
+        int count = mc.options.particles().get() == ParticleStatus.ALL ? 28 : 7;
+        for (int i = 0; i < count; i++){
+            Vec3 ray = Vec3.ZERO.offsetRandom(level.random, 1).normalize();
+            Vec3 point = center.add(ray.scale(0.32)).add(toward.scale(0.2));
+            Vec3 speed = ray.scale(0.08 + level.random.nextDouble() * 0.12).add(0, 0.1, 0);
+            int color = Mth.hsvToRgb((i % 7) / 7f, 0.55f, 1);
+            Particle shard = mc.particleEngine.createParticle(quartz, point.x, point.y, point.z, 0, 0, 0);
+            if (shard != null){
+                shard.setParticleSpeed(speed.x, speed.y, speed.z);
+                shard.setColor((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f);
+                shard.setLifetime(8 + level.random.nextInt(6));
+            }
+            if (i < 7){
+                Vec3 outer = point.add(ray.scale(0.35));
+                Particle glint = mc.particleEngine.createParticle(ParticleTypes.FIREWORK, outer.x, outer.y, outer.z,
+                                                                   -ray.x * 0.11, -ray.y * 0.11, -ray.z * 0.11);
+                if (glint != null)
+                    glint.setLifetime(7);
+            }
+        }
     }
 
     private static void solarPulse(ClientLevel level, Vec3 target, Vec3 push) {

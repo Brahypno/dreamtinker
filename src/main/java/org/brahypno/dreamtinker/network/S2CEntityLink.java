@@ -84,7 +84,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         HELLFORGED_WARD,
         HELLFORGED_MINING,
         ABSORPTION_BREAK,
-        SOLAR_AWAY;
+        SOLAR_AWAY,
+        SILKY_CRYSTAL;
 
         private boolean hasExtraData() {
             return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR || this == MANA_SHIELD;

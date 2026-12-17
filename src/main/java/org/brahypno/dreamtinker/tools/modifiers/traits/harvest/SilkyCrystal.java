@@ -1,6 +1,8 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.harvest;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -8,7 +10,11 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.library.LootModifier.BlockLootEmptiness;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.jetbrains.annotations.NotNull;
 import slimeknights.mantle.data.predicate.IJsonPredicate;
 import slimeknights.mantle.data.predicate.item.ItemPredicate;
@@ -70,5 +76,15 @@ public class SilkyCrystal extends NoLevelsModifier implements ProcessLootModifie
 
         drops.clear();
         drops.add(new ItemStack(blockItem));
+
+        // Loot previews can run while the original block is still in the world.
+        Vec3 origin = context.getParamOrNull(LootContextParams.ORIGIN);
+        if (origin == null || !(context.getParamOrNull(LootContextParams.THIS_ENTITY) instanceof ServerPlayer player)
+            || context.getLevel().getBlockState(BlockPos.containing(origin)).is(state.getBlock()))
+            return;
+        var packet = new S2CEntityLink(S2CEntityLink.Style.SILKY_CRYSTAL, List.of(S2CEntityLink.Endpoint.fixed(origin)),
+                                       S2CEntityLink.Endpoint.of(player));
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(
+                () -> new PacketDistributor.TargetPoint(origin.x, origin.y, origin.z, 32, context.getLevel().dimension())), packet);
     }
 }
