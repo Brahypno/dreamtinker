@@ -53,6 +53,22 @@ public final class EntityLinkClient {
 
     private EntityLinkClient() {}
 
+    private static void requiem(ClientLevel level, Vec3 center) {
+        var mc = Minecraft.getInstance();
+        int count = mc.options.particles().get() == ParticleStatus.ALL ? 22 : 12;
+        double start = level.random.nextDouble() * Math.PI * 2;
+        for (int i = 0; i < count; i++){
+            double angle = start + i * Math.PI * 2 / count;
+            double radius = 0.85 + level.random.nextDouble() * 0.25;
+            Vec3 point = center.add(Math.cos(angle) * radius, level.random.nextDouble() * 0.72 - 0.1, Math.sin(angle) * radius);
+            Particle glyph = mc.particleEngine.createParticle(ParticleTypes.ENCHANT, point.x, point.y, point.z, 0, 0.18, 0);
+            if (glyph != null){
+                glyph.setColor(0.92F + level.random.nextFloat() * 0.08F, 0F, 0.025F);
+                glyph.setLifetime(13 + level.random.nextInt(8));
+            }
+        }
+    }
+
     private static void wildenImpact(ClientLevel level, Vec3 from, Vec3 contact) {
         Vec3 forward = contact.subtract(from).normalize();
         Vec3 side = new Vec3(-forward.z, 0, forward.x).normalize();
@@ -77,6 +93,10 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.REQUIEM){
+            requiem(level, message.recipient().position());
+            return;
+        }
         if (message.style() == S2CEntityLink.Style.WILDEN_CHARGE){
             for (var source : message.sources())
                 wildenImpact(level, source.position(), message.recipient().position());

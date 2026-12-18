@@ -8,7 +8,7 @@ import slimeknights.mantle.data.loadable.Loadables;
 import slimeknights.mantle.data.loadable.record.RecordLoadable;
 import slimeknights.tconstruct.library.json.variable.protection.ProtectionVariable;
 import slimeknights.tconstruct.library.modifiers.modules.technical.SlotInChargeModule;
-import slimeknights.tconstruct.library.tools.capability.TinkerDataCapability.TinkerDataKey;
+import org.brahypno.dreamtinker.library.modifiers.modules.armor.ArmorLevelTrackerModule;
 import slimeknights.tconstruct.library.tools.context.EquipmentContext;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 
@@ -23,7 +23,7 @@ public record SlotInChargeLevelVariable(ResourceLocation tracker) implements Pro
     @Override
     public float getValue(IToolStackView tool, EquipmentContext context, LivingEntity entity, DamageSource source, EquipmentSlot slot) {
         return context == null || slot == null ? 0 :
-               SlotInChargeModule.getLevel(context.getTinkerData(), TinkerDataKey.of(tracker), slot);
+               SlotInChargeModule.getLevel(context.getTinkerData(), ArmorLevelTrackerModule.keyFor(tracker), slot);
     }
 
     @Override
