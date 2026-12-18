@@ -13,6 +13,7 @@ import org.joml.Matrix4f;
 final class HellforgedVfx {
     private static final RenderType EDGE = array("mobsacrifice");
     private static final RenderType WARD = array("bindingarray");
+    private static final RenderType UPGRADE = array("bindinglightningarray");
     private static final RenderType MINING = array("fastminersigil");
 
     private HellforgedVfx() {}
@@ -39,6 +40,21 @@ final class HellforgedVfx {
         Vec3 x = right.scale(Math.cos(angle)).add(up.scale(Math.sin(angle))).scale(radius);
         Vec3 y = normal.cross(x);
         int alpha = (int) (255 * Math.min(1, (1 - progress) * 1.65));
+        drawArray(buffer, matrix, type, center, x, y, alpha);
+    }
+
+    static void drawUpgrade(MultiBufferSource.BufferSource buffer, Matrix4f matrix, Vec3 feet, float progress) {
+        double radius = 1.12 - 0.64 * progress * progress;
+        double angle = progress * 0.65;
+        Vec3 x = new Vec3(Math.cos(angle), 0, Math.sin(angle)).scale(radius);
+        Vec3 y = new Vec3(x.z, 0, -x.x);
+        Vec3 center = feet.add(0, 0.06 + progress * 1.13, 0);
+        int alpha = (int) (255 * Math.min(1, Math.min(progress * 6, (1 - progress) * 3)));
+        drawArray(buffer, matrix, UPGRADE, center, x, y, alpha);
+    }
+
+    private static void drawArray(MultiBufferSource.BufferSource buffer, Matrix4f matrix, RenderType type,
+                                  Vec3 center, Vec3 x, Vec3 y, int alpha) {
         VertexConsumer out = buffer.getBuffer(type);
         vertex(out, matrix, center.subtract(x).add(y), 0, 0, alpha);
         vertex(out, matrix, center.subtract(x).subtract(y), 0, 1, alpha);

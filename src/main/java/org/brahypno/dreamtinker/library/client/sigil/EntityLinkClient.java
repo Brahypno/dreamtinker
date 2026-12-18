@@ -513,6 +513,7 @@ public final class EntityLinkClient {
             case ABSORPTION_BREAK -> 15;
             case HELLFORGED_EDGE, HELLFORGED_WARD -> 14;
             case HELLFORGED_MINING -> 9;
+            case LIVING_ARMOR_UPGRADE -> 22;
             case ANCIENT_COUNTERSPIKE -> 5;
             case SWEET_DEATH -> 15;
             case LAST_KISS -> 22;
@@ -625,6 +626,12 @@ public final class EntityLinkClient {
                 if (center.lengthSqr() < 32 * 32)
                     drawAbsorptionBreak(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, center,
                                         link.to.position().subtract(link.from.position()), age, reduced);
+                continue;
+            }
+            if (link.style == S2CEntityLink.Style.LIVING_ARMOR_UPGRADE){
+                if (level.getEntity(link.from.entityId()) instanceof Player wearer && wearer.distanceToSqr(camera) < 32 * 32
+                    && ModList.get().isLoaded("bloodmagic"))
+                    HellforgedVfx.drawUpgrade(buffer, matrix, wearer.getPosition(partialTick).subtract(camera), age / duration(link.style));
                 continue;
             }
             if (link.style == S2CEntityLink.Style.HELLFORGED_EDGE || link.style == S2CEntityLink.Style.HELLFORGED_WARD

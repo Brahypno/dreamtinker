@@ -93,7 +93,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         WILDEN_CHARGE,
         REQUIEM,
         STONE_HEART_BLOCK,
-        STONE_HEART_FEED;
+        STONE_HEART_FEED,
+        LIVING_ARMOR_UPGRADE;
 
         private boolean hasExtraData() {
             return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR
