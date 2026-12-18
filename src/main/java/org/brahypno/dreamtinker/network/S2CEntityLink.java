@@ -91,7 +91,9 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         SILKY_CRYSTAL,
         EXILES_FAULTY,
         WILDEN_CHARGE,
-        REQUIEM;
+        REQUIEM,
+        STONE_HEART_BLOCK,
+        STONE_HEART_FEED;
 
         private boolean hasExtraData() {
             return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR

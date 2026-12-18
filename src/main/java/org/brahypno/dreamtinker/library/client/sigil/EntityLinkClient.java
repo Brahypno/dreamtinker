@@ -10,6 +10,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ItemParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
@@ -17,6 +18,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -52,6 +54,31 @@ public final class EntityLinkClient {
     private static ClientLevel activeLevel;
 
     private EntityLinkClient() {}
+
+    private static void stoneHeart(ClientLevel level, S2CEntityLink.Endpoint wearer, boolean feeding) {
+        var mc = Minecraft.getInstance();
+        var camera = mc.gameRenderer.getMainCamera();
+        boolean first = !camera.isDetached() && camera.getEntity() == level.getEntity(wearer.entityId());
+        Vec3 center = wearer.position().add(0, -0.18, 0);
+        var dark = new BlockParticleOption(ParticleTypes.BLOCK, Blocks.BLACKSTONE.defaultBlockState());
+        var vein = new BlockParticleOption(ParticleTypes.BLOCK, (feeding ? Blocks.RAW_GOLD_BLOCK : Blocks.ANDESITE).defaultBlockState());
+        int count = mc.options.particles().get() == ParticleStatus.ALL ? (first ? 12 : 30) : (first ? 6 : 12);
+        double start = level.random.nextDouble() * Math.PI * 2;
+        for (int i = 0; i < count; i++){
+            double angle = start + (i / 3) * Math.PI * 6 / count + level.random.nextDouble() * 0.22;
+            Vec3 radial = first ? Vec3.directionFromRotation(0, camera.getYRot() + (i % 2 == 0 ? 1 : -1) * (22 + level.random.nextFloat() * 24))
+                                : new Vec3(Math.cos(angle), 0, Math.sin(angle));
+            Vec3 point = center.add(radial.scale((feeding ? 1.05 : 0.43) + (first ? 0.32 : 0))).add(0, level.random.nextDouble() * 0.65 - 0.38, 0);
+            Particle chip = mc.particleEngine.createParticle(i % 3 == 0 ? vein : dark, point.x, point.y, point.z, 0, 0, 0);
+            if (chip != null){
+                if (first)
+                    chip.scale(0.36F);
+                double speed = feeding ? -0.105 : 0.12;
+                chip.setParticleSpeed(radial.x * speed, 0.16 + level.random.nextDouble() * 0.08, radial.z * speed);
+                chip.setLifetime(6 + level.random.nextInt(3));
+            }
+        }
+    }
 
     private static void requiem(ClientLevel level, Vec3 center) {
         var mc = Minecraft.getInstance();
@@ -93,6 +120,10 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.STONE_HEART_BLOCK || message.style() == S2CEntityLink.Style.STONE_HEART_FEED){
+            stoneHeart(level, message.recipient(), message.style() == S2CEntityLink.Style.STONE_HEART_FEED);
+            return;
+        }
         if (message.style() == S2CEntityLink.Style.REQUIEM){
             requiem(level, message.recipient().position());
             return;

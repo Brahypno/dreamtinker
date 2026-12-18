@@ -16,7 +16,10 @@ import net.minecraft.world.level.Level;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.event.entity.living.LivingHealEvent;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -38,6 +41,8 @@ import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import static org.brahypno.dreamtinker.config.DreamtinkerCachedConfig.StoneHeartProjReduce;
 
@@ -54,6 +59,7 @@ public class StoneHeart extends Modifier
     private static final float EXHAUSTION_PER_SECOND = 4.0F;
     private static final float HEALING_MULTIPLIER = 0.2F;
     private static final float MIN_PROJECTILE_DAMAGE_MULTIPLIER = 0.05F;
+    private final Map<LivingEntity, Integer> nextBlockEffect = new WeakHashMap<>();
 
     public StoneHeart() {
         MinecraftForge.EVENT_BUS.addListener(this::onLivingHeal);
@@ -109,11 +115,23 @@ public class StoneHeart extends Modifier
             return false;
         }
 
-        return source.is(DamageTypes.DROWN)
-               || source.is(DamageTypes.FALL)
-               || source.is(DamageTypes.IN_FIRE)
-               || source.is(DamageTypes.ON_FIRE)
-               || source.is(DamageTypes.STARVE);
+        boolean blocked = source.is(DamageTypes.DROWN)
+                          || source.is(DamageTypes.FALL)
+                          || source.is(DamageTypes.IN_FIRE)
+                          || source.is(DamageTypes.ON_FIRE)
+                          || source.is(DamageTypes.STARVE);
+        LivingEntity wearer = context.getEntity();
+        if (blocked && amount > 0 && !wearer.level().isClientSide && wearer.tickCount >= nextBlockEffect.getOrDefault(wearer, 0)){
+            nextBlockEffect.put(wearer, wearer.tickCount + 20);
+            showStoneHeart(wearer, S2CEntityLink.Style.STONE_HEART_BLOCK);
+        }
+        return blocked;
+    }
+
+    private static void showStoneHeart(LivingEntity wearer, S2CEntityLink.Style style) {
+        var point = S2CEntityLink.Endpoint.of(wearer);
+        DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> wearer),
+                              new S2CEntityLink(style, List.of(point), point));
     }
 
     @Override
@@ -163,6 +181,7 @@ public class StoneHeart extends Modifier
 
         FoodData foodData = player.getFoodData();
         int oldFood = foodData.getFoodLevel();
+        float oldSaturation = foodData.getSaturationLevel();
         float remaining = amount;
 
         int foodGain = Math.min(20 - oldFood, Math.max(0, (int) Math.floor(remaining)));
@@ -174,9 +193,11 @@ public class StoneHeart extends Modifier
         if (remaining > 0.0F){
             foodData.setSaturation(Math.min(
                     foodData.getFoodLevel(),
-                    foodData.getSaturationLevel() + remaining
+                    oldSaturation + remaining
             ));
         }
+        if (foodData.getFoodLevel() > oldFood || foodData.getSaturationLevel() > oldSaturation)
+            showStoneHeart(player, S2CEntityLink.Style.STONE_HEART_FEED);
     }
 
     @Override
