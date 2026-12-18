@@ -1,6 +1,7 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.material.whimsyGold;
 
 
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.resources.ResourceLocation;
@@ -65,16 +66,18 @@ public class RhinegoldCatModifier extends Modifier implements ProcessLootModifie
 
         target.getPersistentData().putLong(TARGET_CD, now + 20L * 8L);
 
-        List<ItemStack> stolen = tryTable(level, target, 0.18F + 0.035F * lv, looting, pawPickpocketFilter(lv));
-        stolen.addAll(tryGlm(level, target, 0.12F + 0.025F * lv, looting, pawPickpocketFilter(lv)));
-
-        if (stolen.isEmpty()){
+        CandidateFilter filter = pawPickpocketFilter(lv);
+        if (tryTable(level, target, 0.18F + 0.035F * lv, looting, filter).isEmpty()
+            && tryGlm(level, target, 0.12F + 0.025F * lv, looting, filter).isEmpty()){
             setPity(tool, pity + 1);
             return;
         }
 
         addPawMark(target, lv);
         setPity(tool, 0);
+        double y = target.getY(1.0) + 0.16;
+        level.sendParticles(ParticleTypes.WAX_ON, target.getX(), y, target.getZ(), 10, 0.21, 0.12, 0.21, 0.06);
+        level.sendParticles(ParticleTypes.GLOW, target.getX(), y, target.getZ(), 5, 0.14, 0.08, 0.14, 0.02);
     }
 
     private static void addDeathRummageLoot(ServerLevel level, LivingEntity victim, List<ItemStack> items, float lv, int looting, int marks, CandidateFilter filter) {
