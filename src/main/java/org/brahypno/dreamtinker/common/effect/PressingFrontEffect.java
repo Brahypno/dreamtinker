@@ -24,6 +24,11 @@ public class PressingFrontEffect extends MobEffect {
         super(MobEffectCategory.HARMFUL, 0xB8842A);
     }
 
+    // Forge syncs gravity modifiers to tracking clients even when the mob's effect list is unavailable.
+    public static boolean hasPressure(LivingEntity entity) {
+        return entity.getAttributes().hasModifier(ForgeMod.ENTITY_GRAVITY.get(), GRAVITY_UUID);
+    }
+
     private void applyGravityModifier(LivingEntity entity, int amplifier) {
         AttributeInstance gravity = entity.getAttribute(ForgeMod.ENTITY_GRAVITY.get());
         if (gravity == null){
