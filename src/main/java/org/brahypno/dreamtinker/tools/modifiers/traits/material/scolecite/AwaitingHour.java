@@ -1,7 +1,9 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.material.scolecite;
 
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -76,32 +78,37 @@ public class AwaitingHour extends Modifier implements ProjectileLaunchModifierHo
     public void afterMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damageDealt) {
         if (context.getLevel().isClientSide)
             return;
-        ModDataNBT data = tool.getPersistentData();
-        ResourceLocation resourceLocation;
-        if (context.isFullyCharged() && context.isCritical()){
-            resourceLocation = TAG_SCALE;
-        }else {
-            resourceLocation = TAG_MOTH;
-        }
-
-        int evolution = (int) (data.getInt(resourceLocation) + clamp(3 + Math.ceil(damageDealt), 3f, 12f));
-        data.putInt(resourceLocation, evolution);
+        advance(tool, context.getAttacker(), context.isFullyCharged() && context.isCritical(), damageDealt);
     }
 
     @Override
     public void onProjectileLaunch(IToolStackView tool, ModifierEntry modifier, LivingEntity shooter, Projectile projectile, @Nullable AbstractArrow arrow, ModDataNBT persistentData, boolean primary) {
         if (shooter.level().isClientSide)
             return;
-        ModDataNBT data = tool.getPersistentData();
-        ResourceLocation resourceLocation;
-        if (null != arrow && arrow.isCritArrow()){
-            resourceLocation = TAG_SCALE;
-        }else {
-            resourceLocation = TAG_MOTH;
-        }
+        advance(tool, shooter, arrow != null && arrow.isCritArrow(), ETModifierCheck.getDamage(projectile));
+    }
 
-        int evolution = (int) (data.getInt(resourceLocation) + clamp(3 + Math.ceil(ETModifierCheck.getDamage(projectile)), 3f, 12f));
-        data.putInt(resourceLocation, evolution);
+    private int evolutionThreshold(IToolStackView tool) {
+        return Math.max((tool.getCurrentDurability() + tool.getDamage()) / 2, OmenInSight);
+    }
+
+    private void advance(IToolStackView tool, LivingEntity holder, boolean scale, double damage) {
+        ModDataNBT data = tool.getPersistentData();
+        ResourceLocation route = scale ? TAG_SCALE : TAG_MOTH;
+        int previous = data.getInt(route);
+        int other = data.getInt(scale ? TAG_MOTH : TAG_SCALE);
+        int next = (int) (previous + clamp(3 + Math.ceil(damage), 3f, 12f));
+        data.putInt(route, next);
+        if (previous <= other && next > other && next < evolutionThreshold(tool))
+            playGrowth(holder, scale, false);
+    }
+
+    private static void playGrowth(LivingEntity holder, boolean scale, boolean molted) {
+        if (!(holder.level() instanceof ServerLevel level))
+            return;
+        var center = holder.getEyePosition().add(holder.getLookAngle().scale(0.85)).add(0, -0.35, 0);
+        level.sendParticles(scale ? ParticleTypes.WAX_ON : ParticleTypes.SCRAPE, center.x, center.y, center.z,
+                            molted ? 18 : 6, 0.20, 0.15, 0.20, molted ? 0.10 : 0.035);
     }
 
     @Override
@@ -111,7 +118,6 @@ public class AwaitingHour extends Modifier implements ProjectileLaunchModifierHo
         return null;
     }
 
-    //I Know its not DRY. BUT　ＷＨＯ CARES!
     @Override
     public void onInventoryTick(IToolStackView tool, ModifierEntry modifier, Level world, LivingEntity holder, int itemSlot, boolean isSelected, boolean isCorrectSlot, ItemStack stack) {
         if (world.isClientSide)
@@ -121,7 +127,7 @@ public class AwaitingHour extends Modifier implements ProjectileLaunchModifierHo
         int scale = data.getInt(TAG_SCALE);
         int moth = data.getInt(TAG_MOTH);
         MaterialId id;
-        int threshold = Math.max((tool.getCurrentDurability() + tool.getDamage()) / 2, OmenInSight);
+        int threshold = evolutionThreshold(tool);
         if (scale < threshold && moth < threshold)
             return;
         else if (threshold <= scale){
@@ -148,6 +154,7 @@ public class AwaitingHour extends Modifier implements ProjectileLaunchModifierHo
         ToolStack toolStack = ToolStack.from(stack);
         toolStack.setMaterials(mats);
         toolStack.updateStack(stack);
+        playGrowth(holder, threshold <= scale, true);
         if (holder instanceof Player player){
             MessagesUtil.clientChat(
                     Component.translatable(
@@ -161,7 +168,7 @@ public class AwaitingHour extends Modifier implements ProjectileLaunchModifierHo
         if (tooltipKey.isShiftOrUnknown()){
             int scale = tool.getPersistentData().getInt(TAG_SCALE);
             int moth = tool.getPersistentData().getInt(TAG_MOTH);
-            int threshold = Math.max((tool.getCurrentDurability() + tool.getDamage()) / 2, OmenInSight);
+            int threshold = evolutionThreshold(tool);
             if (0 < moth)
                 tooltip.add(Component.translatable("modifier.dreamtinker.pupal_omen_moth.tooltip", moth, threshold));
             if (0 < scale)
