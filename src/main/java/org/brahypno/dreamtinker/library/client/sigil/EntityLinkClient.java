@@ -133,9 +133,10 @@ public final class EntityLinkClient {
                 wildenImpact(level, source.position(), message.recipient().position());
             return;
         }
-        if (message.style() == S2CEntityLink.Style.SILKY_CRYSTAL){
+        if (message.style() == S2CEntityLink.Style.SILKY_CRYSTAL || message.style() == S2CEntityLink.Style.ARMOR_SHATTER
+            || message.style() == S2CEntityLink.Style.HEALTH_SHATTER){
             for (var source : message.sources())
-                crystalShatter(level, source.position(), message.recipient().position());
+                crystalShatter(level, source.position(), message.recipient().position(), message.style());
             return;
         }
         if (message.style() == S2CEntityLink.Style.MANA_SHIELD){
@@ -1077,16 +1078,20 @@ public final class EntityLinkClient {
         return center.add(right.scale(Math.cos(angle) * radius)).add(0, Math.sin(angle) * radius, 0);
     }
 
-    private static void crystalShatter(ClientLevel level, Vec3 center, Vec3 miner) {
+    private static void crystalShatter(ClientLevel level, Vec3 center, Vec3 origin, S2CEntityLink.Style style) {
         Minecraft mc = Minecraft.getInstance();
         var quartz = new ItemParticleOption(ParticleTypes.ITEM, Items.QUARTZ.getDefaultInstance());
-        Vec3 toward = miner.subtract(center).normalize();
+        Vec3 toward = origin.subtract(center).normalize();
         int count = mc.options.particles().get() == ParticleStatus.ALL ? 28 : 7;
         for (int i = 0; i < count; i++){
             Vec3 ray = Vec3.ZERO.offsetRandom(level.random, 1).normalize();
             Vec3 point = center.add(ray.scale(0.32)).add(toward.scale(0.2));
             Vec3 speed = ray.scale(0.08 + level.random.nextDouble() * 0.12).add(0, 0.1, 0);
-            int color = Mth.hsvToRgb((i % 7) / 7f, 0.55f, 1);
+            int color = switch (style) {
+                case ARMOR_SHATTER -> i % 3 == 0 ? 0xFFE598 : 0xFFAB26;
+                case HEALTH_SHATTER -> i % 3 == 0 ? 0xFF9BEB : 0xEF39CA;
+                default -> Mth.hsvToRgb((i % 7) / 7f, 0.55f, 1);
+            };
             Particle shard = mc.particleEngine.createParticle(quartz, point.x, point.y, point.z, 0, 0, 0);
             if (shard != null){
                 shard.setParticleSpeed(speed.x, speed.y, speed.z);

@@ -9,6 +9,7 @@
     "isInvertedHealAndHarmMixin",
     "LivingEntityMixin",
     "KnockbackCounterModuleMixin",
+    "CrystalShatterMixin",
     "SelfMobEffectModuleMixin",
     "GeneralCompat.ExtraSCYTHEModifier"
   ],

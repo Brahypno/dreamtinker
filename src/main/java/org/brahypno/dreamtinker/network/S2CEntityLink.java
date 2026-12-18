@@ -94,7 +94,9 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         REQUIEM,
         STONE_HEART_BLOCK,
         STONE_HEART_FEED,
-        LIVING_ARMOR_UPGRADE;
+        LIVING_ARMOR_UPGRADE,
+        ARMOR_SHATTER,
+        HEALTH_SHATTER;
 
         private boolean hasExtraData() {
             return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR
