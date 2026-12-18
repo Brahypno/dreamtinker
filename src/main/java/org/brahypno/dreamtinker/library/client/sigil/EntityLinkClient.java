@@ -200,6 +200,14 @@ public final class EntityLinkClient {
                 if (message.style().isOathMark())
                     ACTIVE.removeIf(link -> link.style.isOathMark() && sameEndpoint(link.from, source));
                 Particle[] motes = null;
+                if (message.style() == S2CEntityLink.Style.DESOLATION_RING){
+                    Vec3 p = source.position();
+                    for (int i = 0; i < 14; i++){
+                        double angle = i * Math.PI / 7;
+                        level.addParticle(ParticleTypes.REVERSE_PORTAL, p.x + Math.cos(angle) * 0.84, p.y + 0.08,
+                                          p.z + Math.sin(angle) * 0.84, 0, 0.16 + level.random.nextDouble() * 0.4, 0);
+                    }
+                }
                 if (message.style() == S2CEntityLink.Style.ANCIENT_COUNTERSPIKE)
                     AncientCounterspikeVfx.impact(level, source.position(), message.recipient().position());
                 if (message.style() == S2CEntityLink.Style.MOSSY_SYMBIOSIS)
@@ -622,6 +630,13 @@ public final class EntityLinkClient {
             float age = level.getGameTime() - link.start + partialTick;
             if (age < 0 || age >= duration(link.style))
                 continue;
+            if (link.style == S2CEntityLink.Style.DESOLATION_RING){
+                Vec3 center = link.from.position().subtract(camera).add(0, 0.035, 0);
+                if (center.lengthSqr() < 32 * 32)
+                    drawDesolation(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, center,
+                                   age / duration(link.style), reduced);
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.ABSORPTION_BREAK){
                 Vec3 center = link.from.position().subtract(camera);
                 if (center.lengthSqr() < 32 * 32)
@@ -1245,6 +1260,24 @@ public final class EntityLinkClient {
         rayRibbon(consumer, matrix, tail, tip, across.scale(0.049 * fade), 0xFFD060, (int) (247 * fade));
         Vec3 flashStart = tip.lerp(tail, 0.20);
         rayRibbon(consumer, matrix, flashStart, tip, across.scale(0.085 * fade), 0xFFF4AE, (int) (230 * fade));
+    }
+
+    private static void drawDesolation(VertexConsumer out, Matrix4f matrix, Vec3 center, float progress, boolean reduced) {
+        double fade = 1 - progress * progress;
+        double radius = (0.85 + 0.18 * Math.sin(progress * Math.PI * 2)) * fade;
+        int segments = reduced ? 24 : 40;
+        for (int i = 0; i < segments; i++){
+            if (i % 8 == 0 || progress > 0.55 + (i * 7 % 11) * 0.045)
+                continue;
+            double angle = i * Math.PI * 2 / segments;
+            Vec3 radial = new Vec3(Math.cos(angle), 0, Math.sin(angle));
+            Vec3 across = new Vec3(-radial.z, 0, radial.x).scale(radius * Math.PI / segments);
+            Vec3 rim = center.add(radial.scale(radius));
+            double depth = 0.18 + (i * 3 % 7) * 0.065;
+            rayRibbon(out, matrix, rim, rim.subtract(radial.scale(radius * depth)), across, 0x300F42, (int) (240 * fade));
+            rayRibbon(out, matrix, rim.subtract(across), rim.add(across), radial.scale(0.065 * fade),
+                      i % 5 == 0 ? 0xF0B0FF : 0xBC4DE0, (int) (255 * fade));
+        }
     }
 
     private static void rayRibbon(VertexConsumer out, Matrix4f matrix, Vec3 from, Vec3 to, Vec3 edge, int color, int alpha) {

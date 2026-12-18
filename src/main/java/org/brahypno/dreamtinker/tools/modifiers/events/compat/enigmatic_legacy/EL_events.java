@@ -22,9 +22,12 @@ import net.minecraftforge.common.Tags;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
+import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.brahypno.changelib.DamageHelper.DamageProbe;
 import org.brahypno.dreamtinker.common.DreamtinkerTagKeys;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.dreamtinker.tools.DreamtinkerModifiers;
 import org.brahypno.dreamtinker.utils.CompatUtils.EnigmaticLegacyCompat;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
@@ -94,6 +97,8 @@ public class EL_events {
             return;
         }
 
+        var spawn = entity.position();
+        boolean marked = false;
         for (ServerPlayer attacker : attackers) {
             if (!entity.isAlive() || entity.isRemoved()){
                 break;
@@ -125,6 +130,14 @@ public class EL_events {
 
             float damage = 6.0F;
             boolean hurt = DamageProbe.damageHandler(entity, level.damageSources().playerAttack(attacker), damage);
+            if (hurt && !marked){
+                // The victim may die before clients start tracking it.
+                var point = S2CEntityLink.Endpoint.fixed(spawn);
+                DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                        new PacketDistributor.TargetPoint(spawn.x, spawn.y, spawn.z, 32, level.dimension())),
+                        new S2CEntityLink(S2CEntityLink.Style.DESOLATION_RING, List.of(point), point));
+                marked = true;
+            }
 
             if (!hurt && entity.isAlive()){
                 data.remove(TAG_DESOLATION_DROP_OWNER);
