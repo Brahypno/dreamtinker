@@ -1,5 +1,6 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.material.OathSteel;
 
+import net.minecraft.core.particles.DustColorTransitionOptions;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.NotNull;
+import org.joml.Vector3f;
 import slimeknights.tconstruct.library.modifiers.Modifier;
 import slimeknights.tconstruct.library.modifiers.ModifierEntry;
 import slimeknights.tconstruct.library.modifiers.ModifierHooks;
@@ -22,6 +24,9 @@ import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import static org.brahypno.dreamtinker.tools.modifiers.events.OathGuardPaleSteelEvents.findProtectedTargets;
 
 public class HealOath extends Modifier implements ModifyDamageModifierHook, InventoryTickModifierHook {
+    private static final DustColorTransitionOptions OATH_LIGHT = new DustColorTransitionOptions(
+            new Vector3f(1.0F, 0.96F, 0.86F), new Vector3f(0.77F, 0.82F, 1.0F), 1.1F);
+
     @Override
     protected void registerHooks(ModuleHookMap.@NotNull Builder hookBuilder) {
         hookBuilder.addHook(this, ModifierHooks.MODIFY_HURT, ModifierHooks.INVENTORY_TICK);
@@ -51,7 +56,12 @@ public class HealOath extends Modifier implements ModifyDamageModifierHook, Inve
                     strongestReduction = Math.max(strongestReduction, reduction);
                 }
             }
-            amount *= 1.0F - strongestReduction;
+            float reduced = amount * (1.0F - strongestReduction);
+            if (reduced < amount){
+                player.serverLevel().sendParticles(OATH_LIGHT, player.getX(), player.getY(0.6), player.getZ(),
+                                                   14, 0.42, 0.31, 0.42, 0.025);
+            }
+            return reduced;
         }
         return amount;
     }
