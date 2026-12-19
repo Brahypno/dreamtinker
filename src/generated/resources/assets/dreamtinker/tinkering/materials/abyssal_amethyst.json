@@ -26,11 +26,14 @@
       "type": "tconstruct:grey_to_sprite",
       "palette": {
         "000": "FF513139",
-        "063": "FF74495B",
-        "102": "FF843570",
-        "140": "FFA46E99",
+        "063": "FF523139",
+        "102": "FF74495B",
+        "140": "FF843570",
+        "153": "FFA46E99",
         "178": "FFE73EE7",
-        "216": "FFFF42FF",
+        "190": "FFEA9DE7",
+        "202": "FFFCC7FC",
+        "216": "FFFFD6FF",
         "255": "FFFFFFFF"
       }
     }

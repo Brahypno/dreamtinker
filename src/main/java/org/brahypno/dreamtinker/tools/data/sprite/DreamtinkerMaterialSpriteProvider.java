@@ -55,11 +55,14 @@ public class DreamtinkerMaterialSpriteProvider extends AbstractMaterialSpritePro
             .fallbacks("gem", "crystal")
             .transformer(GreyToSpriteTransformer.builder()
                                                 .addARGB(0, 0xFF513139)
-                                                .addARGB(63, 0xFF74495B)
-                                                .addARGB(102, 0xFF843570)
-                                                .addARGB(140, 0xFFA46E99)
+                                                .addARGB(63, 0xFF523139)
+                                                .addARGB(102, 0xFF74495B)
+                                                .addARGB(140, 0xFF843570)
+                                                .addARGB(153, 0xFFA46E99)
                                                 .addARGB(178, 0xFFE73EE7)
-                                                .addARGB(216, 0xFFFF42FF)
+                                                .addARGB(190, 0xFFEA9DE7)
+                                                .addARGB(202, 0xFFFCC7FC)
+                                                .addARGB(216, 0xFFFFD6FF)
                                                 .addARGB(255, 0xFFFFFFFF)
                                                 .build());
 

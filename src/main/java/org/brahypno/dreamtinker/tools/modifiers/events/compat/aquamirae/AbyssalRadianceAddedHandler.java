@@ -1,6 +1,6 @@
 package org.brahypno.dreamtinker.tools.modifiers.events.compat.aquamirae;
 
-import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.DustColorTransitionOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -9,6 +9,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -22,22 +23,24 @@ public final class AbyssalRadianceAddedHandler {
     /**
      * Two representative colors from Aquamirae's abyssal amethyst texture.
      */
-    private static final DustParticleOptions RADIANCE_DUST =
-            new DustParticleOptions(new Vector3f(0xE7 / 255.0F, 0x3E / 255.0F, 0xE7 / 255.0F), 0.75F);
-    private static final DustParticleOptions RADIANCE_GLEAM =
-            new DustParticleOptions(new Vector3f(1.0F, 0x42 / 255.0F, 1.0F), 0.55F);
+    private static final DustColorTransitionOptions RADIANCE_DUST =
+            new DustColorTransitionOptions(new Vector3f(0xE7 / 255.0F, 0x3E / 255.0F, 0xE7 / 255.0F),
+                                           new Vector3f(1.0F, 0x42 / 255.0F, 1.0F), 0.7F);
 
     private AbyssalRadianceAddedHandler() {
     }
 
     private static void playRadianceEffect(ServerLevel level, LivingEntity entity, int strengthLevel) {
-        double y = entity.getY() + entity.getBbHeight() * 0.45D;
-        double horizontalSpread = Math.max(0.15D, entity.getBbWidth() * 0.3D);
-        double verticalSpread = Math.max(0.2D, entity.getBbHeight() * 0.3D);
-        level.sendParticles(RADIANCE_DUST, entity.getX(), y, entity.getZ(),
-                            5, horizontalSpread, verticalSpread, horizontalSpread, 0.01D);
-        level.sendParticles(RADIANCE_GLEAM, entity.getX(), y, entity.getZ(),
-                            3, horizontalSpread * 0.65D, verticalSpread, horizontalSpread * 0.65D, 0.015D);
+        // Keep the glints clear of the chestplate and at the edges of the first-person view.
+        Vec3 forward = Vec3.directionFromRotation(0, entity.getYRot());
+        double width = entity.getBbWidth();
+        Vec3 center = entity.position().add(forward.scale(width * 0.9));
+        double y = entity.getEyeY() - entity.getBbHeight() * 0.18;
+        for (int side = -1; side <= 1; side += 2) {
+            double offset = side * width * 0.78;
+            level.sendParticles(RADIANCE_DUST, center.x + forward.z * offset, y, center.z - forward.x * offset,
+                                6, width * 0.18, entity.getBbHeight() * 0.09, width * 0.18, 0.01);
+        }
         level.playSound(null, entity.getX(), y, entity.getZ(), SoundEvents.AMETHYST_BLOCK_CHIME,
                         SoundSource.PLAYERS, 0.3F, Math.min(1.6F, 0.9F + 0.12F * strengthLevel));
     }
