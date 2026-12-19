@@ -4,7 +4,10 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.common.DreamtinkerDamageTypes;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.library.modifiers.EsotericismTinkerHook;
 import org.brahypno.esotericismtinker.library.modifiers.hook.ProjectileHurtHook;
 import org.jetbrains.annotations.NotNull;
@@ -21,6 +24,7 @@ import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 import slimeknights.tconstruct.library.tools.nbt.ModifierNBT;
 
 import javax.annotation.Nullable;
+import java.util.List;
 
 import static net.minecraft.tags.DamageTypeTags.BYPASSES_ENCHANTMENTS;
 
@@ -41,7 +45,16 @@ public class ArcaneHit extends Modifier implements MeleeDamageModifierHook, Mele
         try {
             EXTRA_ATTACK_DEPTH.set(depth + 1);
             target.invulnerableTime = 0;
-            target.hurt(DreamtinkerDamageTypes.source(target.level().registryAccess(), DreamtinkerDamageTypes.arcane_damage, parentSource), extra);
+            LivingEntity living = target instanceof LivingEntity entity ? entity : null;
+            float health = living == null ? 0 : living.getHealth();
+            float absorption = living == null ? 0 : living.getAbsorptionAmount();
+            boolean hit = target.hurt(DreamtinkerDamageTypes.source(target.level().registryAccess(), DreamtinkerDamageTypes.arcane_damage, parentSource), extra);
+            if (hit && (living == null || living.getHealth() < health || living.getAbsorptionAmount() < absorption)){
+                var contact = S2CEntityLink.Endpoint.fixed(target.getBoundingBox().getCenter());
+                DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> target),
+                                      new S2CEntityLink(S2CEntityLink.Style.ARCANE_HIT, List.of(), contact));
+            }
+            // The projectile hook still deducts the converted share even if the target resisted it.
             return true;
         }
         finally {

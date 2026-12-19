@@ -118,6 +118,24 @@ public final class EntityLinkClient {
         }
     }
 
+    private static void arcaneHit(ClientLevel level, Vec3 center) {
+        var mc = Minecraft.getInstance();
+        int count = mc.options.particles().get() == ParticleStatus.ALL ? 10 : 5;
+        double start = level.random.nextDouble() * Math.PI * 2;
+        for (int i = 0; i < count; i++){
+            double angle = start + i * 2 * Math.PI / count;
+            double radius = i % 2 == 0 ? 0.85 : 0.68;
+            // Enchantment glyphs start at the supplied offset and drift back to their origin.
+            Particle glyph = mc.particleEngine.createParticle(ParticleTypes.ENCHANT, center.x, center.y + 0.28, center.z,
+                                                             Math.cos(angle) * radius, Math.sin(angle * 2) * 0.34, Math.sin(angle) * radius);
+            if (glyph != null){
+                glyph.setColor(1.0F, i % 2 == 0 ? 0.69F : 0.86F, i % 2 == 0 ? 0.4F : 0.67F);
+                glyph.scale(1.45F);
+                glyph.setLifetime(10 + level.random.nextInt(4));
+            }
+        }
+    }
+
     private static void wildenImpact(ClientLevel level, Vec3 from, Vec3 contact) {
         Vec3 forward = contact.subtract(from).normalize();
         Vec3 side = new Vec3(-forward.z, 0, forward.x).normalize();
@@ -148,6 +166,10 @@ public final class EntityLinkClient {
         }
         if (message.style() == S2CEntityLink.Style.STONE_HEART_BLOCK || message.style() == S2CEntityLink.Style.STONE_HEART_FEED){
             stoneHeart(level, message.recipient(), message.style() == S2CEntityLink.Style.STONE_HEART_FEED);
+            return;
+        }
+        if (message.style() == S2CEntityLink.Style.ARCANE_HIT){
+            arcaneHit(level, message.recipient().position());
             return;
         }
         if (message.style() == S2CEntityLink.Style.REQUIEM){

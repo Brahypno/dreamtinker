@@ -101,7 +101,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         WOLF_WONDER,
         AS_SAND,
         KNOCK_ARTS,
-        ACHERON;
+        ACHERON,
+        ARCANE_HIT;
 
         private boolean hasExtraData() {
             return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR
