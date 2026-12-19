@@ -143,6 +143,7 @@ public class DarkBlade extends Modifier implements MeleeHitModifierHook, Monster
     @Override
     public void onMonsterMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damage) {
         DarkBladeBasedOnToolTag(tool, modifier, context);
+        afterMeleeHit(tool, modifier, context, damage);
     }
 
     @Override
@@ -151,18 +152,35 @@ public class DarkBlade extends Modifier implements MeleeHitModifierHook, Monster
         return knockback;
     }
 
-    private void DarkBladeBasedOnToolTag(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context) {
+    private static boolean isLightSword(IToolStackView tool) {
+        return !tool.hasTag(TinkerTags.Items.BROAD_TOOLS) &&
+               (tool.hasTag(TinkerTags.Items.SWORD) || tool.hasTag(Dreamtinker.mcItemTag("swords")));
+    }
+
+    private static boolean applyBonusDamage(LivingEntity target, LivingEntity attacker, float amount) {
+        // Keep the primary hit's immunity window and damage threshold intact.
+        int protection = target.invulnerableTime;
+        float previousDamage = target.lastHurt;
+        try {
+            target.invulnerableTime = 0;
+            return target.hurt(DreamtinkerDamageTypes.source(attacker.level().registryAccess(), DamageTypes.GENERIC, null, attacker), amount);
+        } finally {
+            target.lastHurt = previousDamage;
+            target.invulnerableTime = protection;
+        }
+    }
+
+    @Override
+    public void afterMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damageDealt) {
         LivingEntity target = ETHelper.getLivingTarget(context.getTarget());
         LivingEntity attacker = context.getAttacker();
         Level level = attacker.level();
-        if (null == target || level.isClientSide)
+        if (target == null || !target.isAlive() || level.isClientSide || damageDealt <= 0)
             return;
-        boolean rest = false;
 
         if (tool.hasTag(TinkerTags.Items.PARRY)){//spiritual divider
-            rest = true;
-            if (target.getType().is(TagKey.create(Registries.ENTITY_TYPE, new ResourceLocation("forge:spirit")))){
-                target.hurt(DreamtinkerDamageTypes.source(level.registryAccess(), DamageTypes.GENERIC, null, attacker), 15.0f);
+            if (target.getType().is(TagKey.create(Registries.ENTITY_TYPE, new ResourceLocation("forge:spirit"))) &&
+                applyBonusDamage(target, attacker, 15.0f)){
                 if (null != BARBED_ATTACK){
                     target.addEffect(new MobEffectInstance(BARBED_ATTACK, 10, 0, false, false));
                 }
@@ -173,21 +191,28 @@ public class DarkBlade extends Modifier implements MeleeHitModifierHook, Monster
             }
 
         }
-        if (!tool.hasTag(TinkerTags.Items.BROAD_TOOLS) &&
-            (tool.hasTag(TinkerTags.Items.SWORD) || tool.hasTag(Dreamtinker.mcItemTag("swords")))){//sharpened DarkMetal Sword
-            rest = true;
+        if (isLightSword(tool) && target.isAlive()){
             if (target.getMobType() == MobType.UNDEAD){
-                boolean damaged = target.hurt(DreamtinkerDamageTypes.source(level.registryAccess(), DamageTypes.GENERIC, null, attacker),
-                                              0 < tool.getModifier(ModifierIds.smite).getLevel() ? 20.0F : 14.0f);
-                if (null != BARBED_ATTACK && !target.hasEffect(BARBED_ATTACK)){
+                boolean damaged = applyBonusDamage(target, attacker, tool.getModifier(ModifierIds.smite).getLevel() > 0 ? 20.0f : 14.0f);
+                if (damaged && BARBED_ATTACK != null && !target.hasEffect(BARBED_ATTACK)){
                     target.addEffect(new MobEffectInstance(BARBED_ATTACK, 10, 0, false, false));
-                    if (damaged && level instanceof ServerLevel server)
+                    if (level instanceof ServerLevel server)
                         server.sendParticles(ParticleTypes.ENCHANTED_HIT, target.getX(), target.getY(0.5), target.getZ(),
                                              10, 0.4, 0.7, 0.4, 0.3);
                 }
             }
             target.addEffect(new MobEffectInstance(MobEffects.POISON, 300, 0));
         }
+    }
+
+    private void DarkBladeBasedOnToolTag(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context) {
+        LivingEntity target = ETHelper.getLivingTarget(context.getTarget());
+        LivingEntity attacker = context.getAttacker();
+        Level level = attacker.level();
+        if (null == target || level.isClientSide)
+            return;
+        boolean rest = tool.hasTag(TinkerTags.Items.PARRY) || isLightSword(tool);
+
         if (tool.hasTag(TinkerTags.Items.BROAD_TOOLS)){
             if (tool.hasTag(TinkerTags.Items.SWORD) || tool.hasTag(Dreamtinker.mcItemTag("swords"))){
                 rest = true;
