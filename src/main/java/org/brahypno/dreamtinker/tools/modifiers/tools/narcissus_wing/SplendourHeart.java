@@ -1,5 +1,6 @@
 package org.brahypno.dreamtinker.tools.modifiers.tools.narcissus_wing;
 
+import net.minecraft.nbt.LongTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -68,6 +69,7 @@ public class SplendourHeart extends Modifier implements MeleeHitModifierHook, In
         AttributesModifierHook, VolatileDataModifierHook, ProjectileHurtHook {
 
     private static final ResourceLocation TAG_ADV_PERCENTAGE = Dreamtinker.getLocation("adv_percentage");
+    public static final ResourceLocation FLASH_START = Dreamtinker.getLocation("splendour_flash");
 
     private static final int ALLOWED_EXTRA_TIMES = 1;
     private static final ThreadLocal<Integer> EXTRA_ATTACK_DEPTH = ThreadLocal.withInitial(() -> 0);
@@ -91,6 +93,7 @@ public class SplendourHeart extends Modifier implements MeleeHitModifierHook, In
     @Override
     public Component onRemoved(IToolStackView tool, Modifier modifier) {
         tool.getPersistentData().remove(TAG_ADV_PERCENTAGE);
+        tool.getPersistentData().remove(FLASH_START);
         return null;
     }
 
@@ -98,7 +101,7 @@ public class SplendourHeart extends Modifier implements MeleeHitModifierHook, In
         List<? extends Double> ranges = TheSplendourHeart.get();
 
         int level = 0;
-        while (level < ranges.size() && percentage >= ranges.get(level)) {
+        while (level < ranges.size() && percentage >= ranges.get(level).floatValue()) {
             level++;
         }
 
@@ -117,13 +120,15 @@ public class SplendourHeart extends Modifier implements MeleeHitModifierHook, In
 
     private static float rangeToValue(float percentage, int level) {
         List<? extends Double> ranges = TheSplendourHeart.get();
+        // Compare and interpolate at the same precision as the stored percentage.
+        double progress = level == 0 ? percentage : Math.max(percentage, ranges.get(level - 1));
 
         return switch (level) {
-            case 0 -> (float) (((percentage - ranges.get(0)) / ranges.get(0) / 2.0D) + 1.0D);
-            case 1 -> (float) (((percentage - ranges.get(0)) / (ranges.get(1) - ranges.get(0))) + 1.0D);
-            case 2 -> (float) (3.0D + 1.5D * Math.pow((percentage - ranges.get(1)) / (ranges.get(2) - ranges.get(1)), 1.25D));
-            case 3 -> (float) (4.5D + 2.0D * Math.pow((percentage - ranges.get(2)) / (ranges.get(3) - ranges.get(2)), 1.45D));
-            default -> (float) (6.5D + 1.5D * Math.pow((percentage - ranges.get(3)) / (ranges.get(4) - ranges.get(3)), 1.75D));
+            case 0 -> (float) (((progress - ranges.get(0)) / ranges.get(0) / 2.0D) + 1.0D);
+            case 1 -> (float) (((progress - ranges.get(0)) / (ranges.get(1) - ranges.get(0))) + 1.0D);
+            case 2 -> (float) (3.0D + 1.5D * Math.pow((progress - ranges.get(1)) / (ranges.get(2) - ranges.get(1)), 1.25D));
+            case 3 -> (float) (4.5D + 2.0D * Math.pow((progress - ranges.get(2)) / (ranges.get(3) - ranges.get(2)), 1.45D));
+            default -> (float) (6.5D + 1.5D * Math.pow((progress - ranges.get(3)) / (ranges.get(4) - ranges.get(3)), 1.75D));
         };
     }
 
@@ -144,9 +149,19 @@ public class SplendourHeart extends Modifier implements MeleeHitModifierHook, In
         float cur = total <= 0.0D ? 0.0F : (float) (count.done() / total);
 
         ModDataNBT data = tool.getPersistentData();
-        if (!data.contains(TAG_ADV_PERCENTAGE) || data.getFloat(TAG_ADV_PERCENTAGE) != cur){
-            data.putFloat(TAG_ADV_PERCENTAGE, cur);
-        }
+        boolean initialized = data.contains(TAG_ADV_PERCENTAGE);
+        float previous = data.getFloat(TAG_ADV_PERCENTAGE);
+        if (initialized && previous == cur)
+            return;
+        if (initialized && splendourLevel(cur) > splendourLevel(previous))
+            data.put(FLASH_START, LongTag.valueOf(world.getGameTime()));
+        else
+            data.remove(FLASH_START);
+        data.putFloat(TAG_ADV_PERCENTAGE, cur);
+        // Stats and bonus slots are cached separately from the progress tooltip.
+        ToolStack updated = ToolStack.from(stack);
+        updated.rebuildStats();
+        updated.updateStack(stack);
     }
 
     @Override
