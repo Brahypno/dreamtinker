@@ -2,13 +2,11 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.Compat.enigmaticLegacy.m
 
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.AbstractHurtingProjectile;
-import net.minecraft.world.phys.Vec3;
 import org.brahypno.dreamtinker.utils.CompatUtils.EnigmaticLegacyCompat;
 import org.brahypno.esotericismtinker.utils.ETModifierCheck;
 import org.jetbrains.annotations.NotNull;
@@ -22,10 +20,6 @@ import slimeknights.tconstruct.library.tools.context.EquipmentContext;
 import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 
 public class EtheriumProtection extends Modifier implements DamageBlockModifierHook, ModifyDamageModifierHook {
-
-    private static Vec3 fromEntityCenter(Entity entity) {
-        return new Vec3(entity.getX(), entity.getY() - entity.getMyRidingOffset() + entity.getBbHeight() / 2.0D, entity.getZ());
-    }
 
     @Override
     protected void registerHooks(ModuleHookMap.@NotNull Builder hookBuilder) {
@@ -54,13 +48,13 @@ public class EtheriumProtection extends Modifier implements DamageBlockModifierH
     public float modifyDamageTaken(IToolStackView tool, ModifierEntry modifier, EquipmentContext context, EquipmentSlot slotType, DamageSource source, float amount, boolean isDirectDamage) {
         if (context.getEntity() instanceof Player player && !player.level().isClientSide && EquipmentSlot.CHEST == slotType)
             if (has_shield(player)){
-                if (source.getEntity() instanceof LivingEntity attacker){
-                    Vec3 vec = fromEntityCenter(player).subtract(fromEntityCenter(attacker).normalize());
-                    attacker.knockback(0.75F, vec.x, vec.z);
+                if (source.getEntity() instanceof LivingEntity attacker && attacker != player){
+                    double dx = player.getX() - attacker.getX();
+                    double dz = player.getZ() - attacker.getZ();
+                    if (dx != 0 || dz != 0)
+                        attacker.knockback(0.75F, dx, dz);
                 }
 
-                player.level().playSound(null, player.blockPosition(), EnigmaticLegacyCompat.etheriumShieldTriggerSound(), SoundSource.PLAYERS, 1.0F,
-                                         0.9F + (float) (Math.random() * 0.1D));
                 player.level().playSound(null, player.blockPosition(), EnigmaticLegacyCompat.etheriumShieldTriggerSound(), SoundSource.PLAYERS, 1.0F,
                                          0.9F + (float) (Math.random() * 0.1D));
 
