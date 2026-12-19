@@ -517,7 +517,7 @@ public final class EntityLinkClient {
 
     private static int duration(S2CEntityLink.Style style) {
         return switch (style) {
-            case FOX_BLESSING -> 15;
+            case FOX_BLESSING, WOLF_WONDER -> 15;
             case SOLAR_AWAY -> 1;
             case ABSORPTION_BREAK -> 15;
             case HELLFORGED_EDGE, HELLFORGED_WARD -> 14;
@@ -659,6 +659,26 @@ public final class EntityLinkClient {
             if (link.style == S2CEntityLink.Style.ANCIENT_COUNTERSPIKE){
                 if (level.getEntity(link.from.entityId()) instanceof LivingEntity holder && holder.distanceToSqr(camera) < 32 * 32)
                     AncientCounterspikeVfx.render(event.getPoseStack(), camera, holder, partialTick, age);
+                continue;
+            }
+            if (link.style == S2CEntityLink.Style.WOLF_WONDER){
+                Entity target = level.getEntity(link.from.entityId());
+                if (target != null && target.distanceToSqr(camera) <= 32 * 32){
+                    float progress = age / duration(link.style);
+                    Vec3 center = target.getPosition(partialTick).subtract(camera).add(0, target.getBbHeight() * 0.68, 0);
+                    if (target == event.getCamera().getEntity() || center.lengthSqr() < 0.5)
+                        continue;
+                    // Place the eclipse behind the silhouette so the victim stays visible.
+                    center = center.add(center.normalize().scale(target.getBbWidth() * 0.6));
+                    var pose = event.getPoseStack();
+                    pose.pushPose();
+                    pose.translate(center.x, center.y, center.z);
+                    pose.mulPose(event.getCamera().rotation());
+                    float radius = Mth.clamp(target.getBbHeight() * 0.49F, 0.6F, 1.65F);
+                    pose.scale(radius, radius, radius);
+                    drawEclipse(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), pose.last().pose(), progress, reduced);
+                    pose.popPose();
+                }
                 continue;
             }
             if (link.style == S2CEntityLink.Style.MONSTROUS_ANCHOR){
@@ -913,6 +933,40 @@ public final class EntityLinkClient {
         buffer.endBatch(DTRenderTypes.NARCISSUS_SIGIL_CORE);
     }
 
+    private static void drawEclipse(VertexConsumer out, Matrix4f matrix, float progress, boolean reduced) {
+        double fade = Math.min(1, progress * 8) * (1 - progress * progress);
+        double radius = 0.93 - 0.23 * progress;
+        int count = reduced ? 24 : 48;
+        for (int i = 0; i < count; i++){
+            double a = i * Math.PI * 2 / count;
+            double b = (i + 1) * Math.PI * 2 / count;
+            Vec3 left = new Vec3(Math.cos(a), Math.sin(a), 0);
+            Vec3 right = new Vec3(Math.cos(b), Math.sin(b), 0);
+            Vec3 innerA = left.scale(radius);
+            Vec3 innerB = right.scale(radius);
+            int shadow = (int) (238 * fade);
+            vertex(out, matrix, Vec3.ZERO, 0x100C19, shadow);
+            vertex(out, matrix, innerA, 0x190E18, shadow);
+            vertex(out, matrix, innerB, 0x190E18, shadow);
+            vertex(out, matrix, Vec3.ZERO, 0x100C19, shadow);
+
+            // The last crescent of light narrows as the shadow passes over it.
+            double light = Math.max(0, 0.55 + 0.48 * Math.sin(a - 0.65) - progress * 0.65);
+            double width = 0.012 + light * 0.065;
+            Vec3 rimA = left.scale(radius + width);
+            Vec3 rimB = right.scale(radius + width);
+            int alpha = (int) (255 * fade);
+            vertex(out, matrix, innerA, 0xFFDFAB, (int) (alpha * light));
+            vertex(out, matrix, rimA, 0xBD3220, alpha);
+            vertex(out, matrix, rimB, 0xBD3220, alpha);
+            vertex(out, matrix, innerB, 0xFFDFAB, (int) (alpha * light));
+            double fringe = radius + width + 0.12 + 0.17 * light;
+            vertex(out, matrix, rimA, 0x9A201A, alpha);
+            vertex(out, matrix, left.scale(fringe), 0x310C19, 0);
+            vertex(out, matrix, right.scale(fringe), 0x310C19, 0);
+            vertex(out, matrix, rimB, 0x9A201A, alpha);
+        }
+    }
     private static void drawMoonPhase(VertexConsumer out, Matrix4f matrix, Vec3 origin, Vec3 facing, float age, S2CEntityLink.Style phase) {
         double progress = age / DURATION;
         boolean releasing = phase == S2CEntityLink.Style.MOON_RELEASE;
