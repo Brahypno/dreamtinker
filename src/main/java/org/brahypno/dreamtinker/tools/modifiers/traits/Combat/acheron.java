@@ -1,6 +1,10 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.Combat;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
+import net.minecraftforge.network.PacketDistributor;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -20,8 +24,19 @@ import slimeknights.tconstruct.library.tools.nbt.IToolStackView;
 import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 
 import javax.annotation.Nullable;
+import java.util.List;
 
 public class acheron extends Modifier implements ModifierRemovalHook, MeleeHitModifierHook, ProjectileLaunchModifierHook, ProjectileShootModifierHook {
+    private static void grantAbsorption(Player player, float amount, InteractionHand hand) {
+        float before = player.getAbsorptionAmount();
+        player.setAbsorptionAmount(Math.min(before + amount, player.getMaxHealth() * 5));
+        if (player.getAbsorptionAmount() > before){
+            var packet = new S2CEntityLink(S2CEntityLink.Style.ACHERON, List.of(),
+                                           S2CEntityLink.Endpoint.of(player), hand == InteractionHand.OFF_HAND ? 1 : 0);
+            DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> player), packet);
+        }
+    }
+
     @Override
     protected void registerHooks(ModuleHookMap.@NotNull Builder hookBuilder) {
         hookBuilder.addHook(this, ModifierHooks.REMOVE, ModifierHooks.MELEE_HIT, ModifierHooks.PROJECTILE_LAUNCH,
@@ -38,21 +53,21 @@ public class acheron extends Modifier implements ModifierRemovalHook, MeleeHitMo
     public void afterMeleeHit(IToolStackView tool, ModifierEntry modifier, ToolAttackContext context, float damageDealt) {
         Player attacker = context.getPlayerAttacker();
         if (attacker != null && !attacker.level().isClientSide){
-            attacker.setAbsorptionAmount(Math.min(attacker.getAbsorptionAmount() + damageDealt, attacker.getMaxHealth() * 5));
+            grantAbsorption(attacker, damageDealt, context.getHand());
         }
     }
 
     @Override
     public void onProjectileLaunch(IToolStackView tool, ModifierEntry modifier, LivingEntity shooter, Projectile projectile, @Nullable AbstractArrow arrow, ModDataNBT persistentData, boolean primary) {
         if (shooter instanceof Player player && !shooter.level().isClientSide){
-            player.setAbsorptionAmount(Math.min(player.getAbsorptionAmount() + player.getMaxHealth() * 0.1f, player.getMaxHealth() * 5));
+            grantAbsorption(player, player.getMaxHealth() * 0.1f, player.getUsedItemHand());
         }
     }
 
     @Override
     public void onProjectileShoot(IToolStackView tool, ModifierEntry modifier, @Nullable LivingEntity shooter, ItemStack ammo, Projectile projectile, @Nullable AbstractArrow arrow, ModDataNBT persistentData, boolean primary) {
         if (shooter instanceof Player player && !shooter.level().isClientSide){
-            player.setAbsorptionAmount(Math.min(player.getAbsorptionAmount() + player.getMaxHealth() * 0.1f, player.getMaxHealth() * 5));
+            grantAbsorption(player, player.getMaxHealth() * 0.1f, player.getUsedItemHand());
         }
     }
 }

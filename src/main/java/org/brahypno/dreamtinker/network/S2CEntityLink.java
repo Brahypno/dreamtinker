@@ -100,11 +100,12 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         DESOLATION_RING,
         WOLF_WONDER,
         AS_SAND,
-        KNOCK_ARTS;
+        KNOCK_ARTS,
+        ACHERON;
 
         private boolean hasExtraData() {
             return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR
-                    || this == MANA_SHIELD || this == EXILES_FAULTY;
+                    || this == MANA_SHIELD || this == EXILES_FAULTY || this == ACHERON;
         }
 
         public boolean isOpenSoul() {

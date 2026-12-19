@@ -31,6 +31,7 @@ import org.brahypno.dreamtinker.Dreamtinker;
 import org.brahypno.dreamtinker.common.DreamtinkerEffects;
 import org.brahypno.dreamtinker.library.client.DTRenderTypes;
 import org.brahypno.dreamtinker.library.client.DeathShredderVfx;
+import org.brahypno.dreamtinker.library.client.ToolTintVisuals;
 import org.brahypno.dreamtinker.library.client.WolfMaterialChangeVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilatorArmorVisuals;
 import org.brahypno.dreamtinker.library.compat.legendary_monsters.AnnihilationBurstVisuals;
@@ -172,6 +173,11 @@ public final class EntityLinkClient {
         if (message.style() == S2CEntityLink.Style.VIEW_TRACING || message.style() == S2CEntityLink.Style.LOVE_SHOOTING
             || message.style() == S2CEntityLink.Style.SPIRIT_ACCELERATOR){
             TrackingTrailVfx.play(level, message);
+            return;
+        }
+        if (message.style() == S2CEntityLink.Style.ACHERON){
+            if (level.getEntity(message.recipient().entityId()) instanceof Player player)
+                ToolTintVisuals.acheron(player, message.extraData() == 1);
             return;
         }
         if (message.style() == S2CEntityLink.Style.WOLF_MATERIAL_CHANGE){
@@ -581,6 +587,7 @@ public final class EntityLinkClient {
         if (activeLevel != level){
             ACTIVE.clear();
             ChargePose.clear();
+            ToolTintVisuals.clearAcheron();
             FoundationHarvestVfx.clear();
             TrackingTrailVfx.clear();
             activeLevel = level;
@@ -600,6 +607,7 @@ public final class EntityLinkClient {
         FoundationHarvestVfx.tick(level, now);
         TrackingTrailVfx.tick(level, now);
         ChargePose.tick(minecraft, now);
+        ToolTintVisuals.tickAcheron(now);
         ACTIVE.removeIf(link -> now - link.start >= duration(link.style));
         for (Link link : ACTIVE){
             if (link.style == S2CEntityLink.Style.SWEET_DEATH && now - link.start == 10)
