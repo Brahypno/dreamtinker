@@ -1,10 +1,14 @@
 package org.brahypno.dreamtinker.tools.modifiers.traits.Combat;
 
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.network.PacketDistributor;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.library.modifiers.EsotericismTinkerHook;
 import org.brahypno.esotericismtinker.library.modifiers.hook.ProjectileHurtHook;
 import org.brahypno.esotericismtinker.utils.CompatUtils.CuriosCompat;
@@ -22,20 +26,48 @@ import slimeknights.tconstruct.library.tools.nbt.ModDataNBT;
 import slimeknights.tconstruct.library.tools.nbt.ModifierNBT;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 
 public class AsSand extends Modifier implements MeleeHitModifierHook, MonsterMeleeHitModifierHook, ProjectileHurtHook {
+    private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
+                                                   EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND};
+
+    private record WearCheck(ItemStack stack, int damage) {
+        boolean worn() {
+            return stack.isEmpty() || stack.getDamageValue() > damage;
+        }
+    }
+
     private static void applyWearToTarget(LivingEntity target, int amount) {
-        if (target.isDeadOrDying() || amount <= 0){
+        if (target.isDeadOrDying() || amount <= 0 || !(target.level() instanceof ServerLevel level)){
             return;
         }
-        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET,
-                EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
+        boolean worn = false;
+        for (EquipmentSlot slot : SLOTS) {
             ItemStack stack = target.getItemBySlot(slot);
             if (!stack.isEmpty() && stack.isDamageableItem()){
+                int before = stack.getDamageValue();
                 stack.hurtAndBreak(amount, target, entity -> entity.broadcastBreakEvent(slot));
+                worn |= stack.isEmpty() || stack.getDamageValue() > before;
             }
         }
-        CuriosCompat.damageAllCurios(target, amount, stack -> true);
+        // Curios invokes the filter immediately before damaging each eligible stack.
+        if (worn){
+            CuriosCompat.damageAllCurios(target, amount, stack -> true);
+        }else {
+            var checks = new ArrayList<WearCheck>();
+            CuriosCompat.damageAllCurios(target, amount, stack -> {
+                checks.add(new WearCheck(stack, stack.getDamageValue()));
+                return true;
+            });
+            if (checks.stream().noneMatch(WearCheck::worn))
+                return;
+        }
+        var endpoint = S2CEntityLink.Endpoint.of(target);
+        DNetwork.CHANNEL.send(PacketDistributor.NEAR.with(() ->
+                new PacketDistributor.TargetPoint(target.getX(), target.getY(), target.getZ(), 32, level.dimension())),
+                new S2CEntityLink(S2CEntityLink.Style.AS_SAND, List.of(), endpoint));
     }
 
     @Override

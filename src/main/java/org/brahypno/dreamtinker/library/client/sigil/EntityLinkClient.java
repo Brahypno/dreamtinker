@@ -55,6 +55,27 @@ public final class EntityLinkClient {
 
     private EntityLinkClient() {}
 
+    private static void driftingSand(ClientLevel level, S2CEntityLink.Endpoint endpoint) {
+        var mc = Minecraft.getInstance();
+        var sand = new BlockParticleOption(ParticleTypes.FALLING_DUST, Blocks.SAND.defaultBlockState());
+        Entity target = level.getEntity(endpoint.entityId());
+        double width = target == null ? 0.3 : target.getBbWidth() * 0.5;
+        double height = target == null ? 0.6 : target.getBbHeight() * 0.32;
+        int count = mc.options.particles().get() == ParticleStatus.ALL ? 22 : 9;
+        for (int i = 0; i < count; i++){
+            double angle = level.random.nextDouble() * Math.PI * 2;
+            double x = Math.cos(angle), z = Math.sin(angle);
+            Vec3 pos = endpoint.position().add(x * width, (level.random.nextDouble() - 0.6) * height, z * width);
+            Particle grain = mc.particleEngine.createParticle(sand, pos.x, pos.y, pos.z, 0, 0, 0);
+            if (grain != null){
+                grain.scale(0.299F + level.random.nextFloat() * 0.184F);
+                double speed = 0.025 + level.random.nextDouble() * 0.045;
+                grain.setParticleSpeed(x * speed, level.random.nextDouble() * 0.05 - 0.015, z * speed);
+                grain.setLifetime(9 + level.random.nextInt(7));
+            }
+        }
+    }
+
     private static void stoneHeart(ClientLevel level, S2CEntityLink.Endpoint wearer, boolean feeding) {
         var mc = Minecraft.getInstance();
         var camera = mc.gameRenderer.getMainCamera();
@@ -120,6 +141,10 @@ public final class EntityLinkClient {
         updateLevel(level);
         if (level == null)
             return;
+        if (message.style() == S2CEntityLink.Style.AS_SAND){
+            driftingSand(level, message.recipient());
+            return;
+        }
         if (message.style() == S2CEntityLink.Style.STONE_HEART_BLOCK || message.style() == S2CEntityLink.Style.STONE_HEART_FEED){
             stoneHeart(level, message.recipient(), message.style() == S2CEntityLink.Style.STONE_HEART_FEED);
             return;
