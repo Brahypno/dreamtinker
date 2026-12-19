@@ -99,7 +99,8 @@ public record S2CEntityLink(Style style, List<Endpoint> sources, Endpoint recipi
         HEALTH_SHATTER,
         DESOLATION_RING,
         WOLF_WONDER,
-        AS_SAND;
+        AS_SAND,
+        KNOCK_ARTS;
 
         private boolean hasExtraData() {
             return this == WOLF_MATERIAL_CHANGE || this == WITHERING_CHARGE || this == SPIRIT_ACCELERATOR

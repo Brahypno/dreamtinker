@@ -2,13 +2,17 @@ package org.brahypno.dreamtinker.tools.modifiers.traits.armors;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraftforge.network.PacketDistributor;
 import org.brahypno.dreamtinker.Dreamtinker;
+import org.brahypno.dreamtinker.network.DNetwork;
+import org.brahypno.dreamtinker.network.S2CEntityLink;
 import org.brahypno.esotericismtinker.library.modifiers.EsotericismTinkerHook;
 import org.brahypno.esotericismtinker.library.modifiers.hook.ProjectileHurtHook;
 import org.jetbrains.annotations.NotNull;
@@ -28,11 +32,15 @@ import slimeknights.tconstruct.library.tools.nbt.ModifierNBT;
 
 import javax.annotation.Nullable;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import static net.minecraft.nbt.Tag.TAG_INT;
 
 public class knockArts extends Modifier implements ModifyDamageModifierHook, MeleeDamageModifierHook, ProjectileHurtHook, TooltipModifierHook {
     public static final ResourceLocation TAG_KNOCK = Dreamtinker.getLocation("knock");
+    private static final int KNOCK_INTERVAL = 7;
+    private final Map<LivingEntity, Long> lastOpening = new WeakHashMap<>();
 
     public boolean isNoLevels() {
         return false;
@@ -49,7 +57,19 @@ public class knockArts extends Modifier implements ModifyDamageModifierHook, Mel
     public float modifyDamageTaken(
             IToolStackView tool, ModifierEntry modifier, EquipmentContext context, EquipmentSlot slotType,
             DamageSource source, float amount, boolean isDirectDamage) {
-        tool.getPersistentData().putInt(TAG_KNOCK, tool.getPersistentData().getInt(TAG_KNOCK) + 1);
+        int count = tool.getPersistentData().getInt(TAG_KNOCK) + 1;
+        tool.getPersistentData().putInt(TAG_KNOCK, count);
+        LivingEntity wearer = context.getEntity();
+        if ((count == 1 || count % KNOCK_INTERVAL == 0) && wearer.level() instanceof ServerLevel level){
+            // Multiple armor pieces can reach the same milestone on a single hit.
+            long now = level.getGameTime();
+            if (lastOpening.getOrDefault(wearer, Long.MIN_VALUE) != now){
+                lastOpening.put(wearer, now);
+                var endpoint = S2CEntityLink.Endpoint.of(wearer);
+                DNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> wearer),
+                                      new S2CEntityLink(S2CEntityLink.Style.KNOCK_ARTS, List.of(endpoint), endpoint));
+            }
+        }
         return amount;
     }
 

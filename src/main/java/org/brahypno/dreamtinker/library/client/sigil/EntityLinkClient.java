@@ -686,6 +686,21 @@ public final class EntityLinkClient {
                     AncientCounterspikeVfx.render(event.getPoseStack(), camera, holder, partialTick, age);
                 continue;
             }
+            if (link.style == S2CEntityLink.Style.KNOCK_ARTS){
+                Entity wearer = level.getEntity(link.from.entityId());
+                if (wearer != null && wearer.distanceToSqr(camera) < 32 * 32){
+                    boolean first = event.getCamera().getEntity() == wearer && !event.getCamera().isDetached();
+                    Vec3 left = new Vec3(event.getCamera().getLeftVector());
+                    Vec3 up = new Vec3(event.getCamera().getUpVector());
+                    Vec3 center = wearer.getPosition(partialTick).subtract(camera).add(0, wearer.getBbHeight() * 0.63, 0);
+                    center = first ? new Vec3(event.getCamera().getLookVector()).scale(1.4).add(left.scale(0.63)).subtract(up.scale(0.16))
+                                   : center.subtract(center.normalize().scale(wearer.getBbWidth() * 0.75));
+                    double size = first ? 0.24 : 0.48;
+                    drawKnock(buffer.getBuffer(DTRenderTypes.NARCISSUS_SIGIL_CORE), matrix, center,
+                              left.scale(size), up.scale(size), age / duration(link.style));
+                }
+                continue;
+            }
             if (link.style == S2CEntityLink.Style.WOLF_WONDER){
                 Entity target = level.getEntity(link.from.entityId());
                 if (target != null && target.distanceToSqr(camera) <= 32 * 32){
@@ -958,6 +973,47 @@ public final class EntityLinkClient {
         buffer.endBatch(DTRenderTypes.NARCISSUS_SIGIL_CORE);
     }
 
+    // Uneven banks of the scar, measured in pixels from the cut.
+    private static final int[] SCAR_EDGE = {0, 1, 1, 2, 2, 3, 3, 2, 2, 1, 2, 2, 3, 4, 4, 4, 3, 2, 1, 1, 0};
+
+    private static void drawKnock(VertexConsumer out, Matrix4f matrix, Vec3 center, Vec3 left, Vec3 up, float progress) {
+        double opening = Math.sin(Math.PI * progress);
+        double gap = opening * opening;
+        int alpha = (int) (240 * Math.min(1, opening * 3));
+        Vec3 x = left.scale(0.084);
+        Vec3 y = up.scale(0.084);
+        for (int i = 0; i < SCAR_EDGE.length; i++){
+            int row = i - 10;
+            if (Math.abs(row) > opening * 18)
+                continue;
+            int drift = Math.floorDiv(row + 2, 4) + (i == 6 || i == 15 ? 1 : 0);
+            Vec3 base = center.add(y.scale(row)).add(x.scale(drift));
+            double width = 0.42 + SCAR_EDGE[i] * gap;
+            double split = 0.48 * gap;
+            scarStrip(out, matrix, base, x, y, -split, split, i > 5 && i < 14 ? 0xD5A75F : 0x59354A, alpha);
+            for (int side = -1; side <= 1; side += 2){
+                double edge = width * side;
+                scarStrip(out, matrix, base, x, y, split * side, edge, 0x180E21, alpha);
+                double lip = edge + side * (i % 4 == 0 ? 1.6 : 0.9) * opening;
+                scarStrip(out, matrix, base, x, y, edge, lip, side < 0 ? 0x62305F : 0x966386, alpha);
+                if ((i + side) % 5 == 0 && Math.abs(row) < 9){
+                    double fleck = lip + side * (1 + 3 * progress);
+                    scarStrip(out, matrix, base.add(y.scale(progress * 3)), x, y, fleck, fleck + side,
+                              i % 3 == 0 ? 0xBF9358 : 0x49213D, (int) (alpha * opening));
+                }
+            }
+        }
+    }
+
+    private static void scarStrip(VertexConsumer out, Matrix4f matrix, Vec3 origin, Vec3 x, Vec3 y,
+                                  double start, double end, int color, int alpha) {
+        Vec3 a = origin.add(x.scale(start));
+        Vec3 b = origin.add(x.scale(end));
+        vertex(out, matrix, a, color, alpha);
+        vertex(out, matrix, b, color, alpha);
+        vertex(out, matrix, b.add(y), color, alpha);
+        vertex(out, matrix, a.add(y), color, alpha);
+    }
     private static void drawEclipse(VertexConsumer out, Matrix4f matrix, float progress, boolean reduced) {
         double fade = Math.min(1, progress * 8) * (1 - progress * progress);
         double radius = 0.93 - 0.23 * progress;
