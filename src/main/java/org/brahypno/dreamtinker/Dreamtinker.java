@@ -139,6 +139,7 @@ public class Dreamtinker {
             if (ModList.get().isLoaded("malum") && !configCompactDisabled("malum")){
                 forgeEventBus.addGenericListener(ItemStack.class, addConcentratedGluttonyBottle::attachCaps);
                 forgeEventBus.addListener(malum_events_handler::MalumLivingHurtEvent);
+                forgeEventBus.addListener(EventPriority.LOWEST, malum_events_handler::onSolTiferetDamage);
                 forgeEventBus.addListener(malum_events_handler::MalumLivingDeathEvent);
             }
             if (ModList.get().isLoaded("ars_nouveau") && !configCompactDisabled("ars_nouveau")){

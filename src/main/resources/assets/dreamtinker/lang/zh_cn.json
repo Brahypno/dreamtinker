@@ -1166,6 +1166,10 @@
   "modifier.dreamtinker.tattered_wraps.flavor": "还连着，勉强。",
   "modifier.dreamtinker.tattered_wraps.description": "受击时有50%概率使近战攻击者陷入易伤，并消耗耐久",
 
+  "modifier.dreamtinker.weakness": "虚弱",
+  "modifier.dreamtinker.weakness.flavor": "力不从心。",
+  "modifier.dreamtinker.weakness.description": "命中时使目标陷入虚弱。强化等级越高，虚弱效果越强。",
+
   "_comment.dreamtinker.materials": "======材料======",
   "material.dreamtinker.echo_alloy": "回响合金",
   "material.dreamtinker.echo_alloy.flavor": "是神秘的回响，还是秘密的回响",

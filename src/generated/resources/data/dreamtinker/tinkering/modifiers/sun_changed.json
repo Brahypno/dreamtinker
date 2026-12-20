@@ -8,14 +8,13 @@
         "tag": "forge:ores"
       },
       "chance": {
-        "flat": 1.0
+        "each_level": 0.4
       },
       "items": {
         "type": "mantle:tag",
         "tag": "forge:ores"
       },
       "times": {
-        "flat": 0.5,
         "per_level": 0.5
       }
     }

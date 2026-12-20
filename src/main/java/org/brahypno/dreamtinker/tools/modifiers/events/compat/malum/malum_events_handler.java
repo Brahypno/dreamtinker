@@ -15,6 +15,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import org.brahypno.dreamtinker.common.DreamtinkerTagKeys;
@@ -31,7 +32,6 @@ public class malum_events_handler {
     public static void MalumLivingHurtEvent(LivingHurtEvent event) {
         if (event.isCanceled())
             return;
-        LivingEntity target = event.getEntity();
         DamageSource dmg = event.getSource();
 
         int depth = reEnter.get();
@@ -55,36 +55,45 @@ public class malum_events_handler {
                     ((EdgeOfDeliveranceItem) ItemRegistry.EDGE_OF_DELIVERANCE.get()).hurtEvent(event, attacker, event.getEntity(), stack);
                 if (0 < tool.getModifierLevel(DreamtinkerModifiers.malum_erosion.getId()))
                     ((ErosionScepterItem) ItemRegistry.EROSION_SCEPTER.get()).hurtEvent(event, attacker, event.getEntity(), stack);
-
-                int levels = ETModifierCheck.getMainhandModifierLevel(attacker, DreamtinkerModifiers.Ids.malum_sol_tiferet);
-                if (0 < levels && null != target && !target.level().isClientSide &&
-                    crossedWhichN(target, event.getAmount() - target.getAbsorptionAmount(), levels + 1))
-                    MalumLivingEntityDataCapability.getCapabilityOptional(target).ifPresent(c -> {
-                        if (c.watcherNecklaceCooldown == 0){
-                            float speed = 0.4f;
-                            final Level level = attacker.level();
-                            var random = level.getRandom();
-                            Vec3 position = target.position().add(0, target.getBbHeight() / 2f, 0);
-                            int amount = target instanceof Player ? 5 : 2;
-                            for (int i = 0; i < amount; i++) {
-                                SpiritCollectionActivatorEntity entity = new SpiritCollectionActivatorEntity(level, attacker.getUUID(),
-                                                                                                             position.x,
-                                                                                                             position.y,
-                                                                                                             position.z,
-                                                                                                             RandomHelper.randomBetween(random, -speed, speed),
-                                                                                                             RandomHelper.randomBetween(random, 0.05f, 0.06f),
-                                                                                                             RandomHelper.randomBetween(random, -speed, speed));
-                                level.addFreshEntity(entity);
-                            }
-                            c.watcherNecklaceCooldown = 100;
-                        }
-                    });
             }
             finally {
                 reEnter.set(depth);
             }
 
         }
+    }
+
+    public static void onSolTiferetDamage(LivingDamageEvent event) {
+        LivingEntity target = event.getEntity();
+        if (event.isCanceled() || event.getAmount() <= 0 || target.level().isClientSide || reEnter.get() > 0 ||
+            !(event.getSource().getEntity() instanceof LivingEntity attacker) || !(attacker.getMainHandItem().getItem() instanceof IModifiable))
+            return;
+
+        int levels = ETModifierCheck.getMainhandModifierLevel(attacker, DreamtinkerModifiers.Ids.malum_sol_tiferet);
+        // LivingDamageEvent already accounts for absorption, but health has not been reduced yet.
+        if (levels <= 0 || !crossedWhichN(target, event.getAmount(), levels + 1))
+            return;
+
+        MalumLivingEntityDataCapability.getCapabilityOptional(target).ifPresent(c -> {
+            if (c.watcherNecklaceCooldown == 0){
+                float speed = 0.4f;
+                final Level level = attacker.level();
+                var random = level.getRandom();
+                Vec3 position = target.position().add(0, target.getBbHeight() / 2f, 0);
+                int amount = target instanceof Player ? 5 : 2;
+                for (int i = 0; i < amount; i++) {
+                    SpiritCollectionActivatorEntity entity = new SpiritCollectionActivatorEntity(level, attacker.getUUID(),
+                                                                                                 position.x,
+                                                                                                 position.y,
+                                                                                                 position.z,
+                                                                                                 RandomHelper.randomBetween(random, -speed, speed),
+                                                                                                 RandomHelper.randomBetween(random, 0.05f, 0.06f),
+                                                                                                 RandomHelper.randomBetween(random, -speed, speed));
+                    level.addFreshEntity(entity);
+                }
+                c.watcherNecklaceCooldown = 100;
+            }
+        });
     }
 
     public static void MalumLivingDeathEvent(LivingDeathEvent event) {
@@ -99,14 +108,9 @@ public class malum_events_handler {
     public static boolean crossedAfterHit(LivingEntity e, float dealtToHealth, int n, int x) {
         if (n <= 0 || n >= x || dealtToHealth <= 0f)
             return false;
-        //System.out.println(e + "" + dealtToHealth);
-
-        final float max = e.getMaxHealth();
-        final float threshold = max * ((float) n / (float) x);
-
-        float after = e.getHealth();            // 已经扣完后的血量
-        float before = after + dealtToHealth;    // 反推受击前血量
-        return (before > threshold) && (after <= threshold + 1e-6f);
+        float threshold = e.getMaxHealth() * ((float) n / x);
+        float before = e.getHealth();
+        return before > threshold && before - dealtToHealth <= threshold;
     }
 
     private static boolean crossedWhichN(LivingEntity e, float damage, int x) {

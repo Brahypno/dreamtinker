@@ -1192,8 +1192,8 @@ public class DreamtinkerModifierProvider extends AbstractModifierProvider implem
         buildModifier(Ids.sun_changed)
                 .addModule(BlockLootMultiplierModule.builder()
                                                     .blocks(BlockPredicate.tag(Tags.Blocks.ORES)).items(ItemPredicate.tag(Tags.Items.ORES))
-                                                    .times(RandomLevelingValue.perLevel(0.5f, 0.5f))
-                                                    .chance(LevelingValue.flat(1)).build());
+                                                    .times(RandomLevelingValue.perLevel(0, 0.5f))
+                                                    .chance(LevelingValue.eachLevel(0.4f)).build());
         buildModifier(Ids.force_to_explosion)
                 .levelDisplay(ModifierLevelDisplay.NO_LEVELS);
         buildModifier(Ids.aggressiveFoxUsage)

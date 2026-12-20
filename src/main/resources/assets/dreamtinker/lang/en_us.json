@@ -1166,6 +1166,10 @@
   "modifier.dreamtinker.tattered_wraps.flavor": "Still holding together. Barely.",
   "modifier.dreamtinker.tattered_wraps.description": "Has a 50% chance to leave melee attackers vulnerable when hit, consuming durability",
 
+  "modifier.dreamtinker.weakness": "Weakness",
+  "modifier.dreamtinker.weakness.flavor": "Strength fails.",
+  "modifier.dreamtinker.weakness.description": "Inflicts Weakness on hit. Higher modifier levels increase its strength.",
+
   "_comment.dreamtinker.materials": "======Materials======",
   "material.dreamtinker.echo_alloy": "Echo Alloy",
   "material.dreamtinker.echo_alloy.flavor": "Its echo of mystery, or echo of enigma",
