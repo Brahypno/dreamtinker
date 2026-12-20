@@ -37,6 +37,8 @@ public class LifeLooting extends Modifier implements LootingModifierHook, ArmorL
         int next = life_looting_bonus(context.getLiving(), cur);
         if (next > 0)
             map.put(Enchantments.BLOCK_FORTUNE, next);
+        else
+            map.remove(Enchantments.BLOCK_FORTUNE);
     }
 
     @Override
@@ -51,7 +53,7 @@ public class LifeLooting extends Modifier implements LootingModifierHook, ArmorL
 
     private int life_looting_bonus(LivingEntity entity, int i) {
         i += (int) ((20 - entity.getMaxHealth()) * LifeLootingBonus.get());
-        return i;
+        return Math.max(0, i);
     }
 
     @Override

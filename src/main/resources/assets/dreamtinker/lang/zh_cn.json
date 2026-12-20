@@ -112,7 +112,7 @@
   "modifier.dreamtinker.astral_break.description": "一定程度上获得星光锤的能力",
   "modifier.dreamtinker.ranged_shoot": "远距射击",
   "modifier.dreamtinker.ranged_shoot.flavor": "射天狼",
-  "modifier.dreamtinker.ranged_shoot.description": "攻击至少距离%s的目标时加速与伤害",
+  "modifier.dreamtinker.ranged_shoot.description": "箭矢获得穿透。伤害随距离成比例变化，%s格时为原伤害，最低为四分之一。",
   "modifier.dreamtinker.cursed_ring_bound": "七咒所缚",
   "modifier.dreamtinker.cursed_ring_bound.flavor": "承受七咒之人，",
   "modifier.dreamtinker.cursed_ring_bound.description": "才能使用该物品。",

@@ -9,10 +9,7 @@
         "type": "mantle:or",
         "predicates": [
           "mantle:fire_immune",
-          {
-            "type": "mantle:mob_type",
-            "mobs": "minecraft:water"
-          }
+          "mantle:water_sensitive"
         ]
       }
     },
@@ -24,10 +21,7 @@
         "type": "mantle:or",
         "predicates": [
           "mantle:fire_immune",
-          {
-            "type": "mantle:mob_type",
-            "mobs": "minecraft:water"
-          }
+          "mantle:water_sensitive"
         ]
       }
     },
@@ -39,10 +33,10 @@
         "level": 0,
         "modifier": {
           "type": "tconstruct:single",
-          "modifier": "dreamtinker:torrent"
+          "modifier": "dreamtinker:wrath"
         }
       },
-      "translation_key": "modifier.dreamtinker.wrath.requirements"
+      "translation_key": "modifier.dreamtinker.torrent.requirements"
     }
   ],
   "priority": 1000

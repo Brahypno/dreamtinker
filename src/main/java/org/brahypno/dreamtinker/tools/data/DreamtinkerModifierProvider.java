@@ -1284,23 +1284,23 @@ public class DreamtinkerModifierProvider extends AbstractModifierProvider implem
                                           .buildWeapon(),
                            ModifierHooks.MELEE_HIT, ModifierHooks.MONSTER_MELEE_HIT);
         buildModifier(Ids.hidden_shape);
-        IJsonPredicate<LivingEntity> wrath = LivingEntityPredicate.or(LivingEntityPredicate.FIRE_IMMUNE, new MobTypePredicate(MobType.WATER));
+        IJsonPredicate<LivingEntity> torrentTarget = LivingEntityPredicate.or(LivingEntityPredicate.FIRE_IMMUNE, LivingEntityPredicate.WATER_SENSITIVE);
         buildModifier(Ids.torrent)
                 .priority(1000)
                 .levelDisplay(ModifierLevelDisplay.SINGLE_LEVEL)
-                .addModule(ConditionalMeleeDamageModule.builder().target(wrath).eachLevel(2.5f))
-                .addModule(ConditionalPowerModule.builder().target(wrath).eachLevel(2.5f))
+                .addModule(ConditionalMeleeDamageModule.builder().target(torrentTarget).eachLevel(2.5f))
+                .addModule(ConditionalPowerModule.builder().target(torrentTarget).eachLevel(2.5f))
                 .addModule(ModifierRequirementsModule.builder()
-                                                     .requirement(HasModifierPredicate.hasModifier(Ids.torrent, 1).inverted())
-                                                     .modifierKey(Ids.wrath).build());
+                                                     .requirement(HasModifierPredicate.hasModifier(Ids.wrath, 1).inverted())
+                                                     .modifierKey(Ids.torrent).build());
         buildModifier(Ids.wrath)
                 .priority(1000)
                 .levelDisplay(ModifierLevelDisplay.SINGLE_LEVEL)
                 .addModule(StatBoostModule.add(ToolStats.ATTACK_DAMAGE).eachLevel(1.25f))
                 .addModule(StatBoostModule.add(ToolStats.PROJECTILE_DAMAGE).eachLevel(1.25f))
                 .addModule(ModifierRequirementsModule.builder()
-                                                     .requirement(HasModifierPredicate.hasModifier(Ids.wrath, 1).inverted())
-                                                     .modifierKey(Ids.torrent).build());
+                                                     .requirement(HasModifierPredicate.hasModifier(Ids.torrent, 1).inverted())
+                                                     .modifierKey(Ids.wrath).build());
 
         buildModifier(Ids.poison)
                 .addModule(MobEffectModule.builder(MobEffects.POISON)

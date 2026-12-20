@@ -21,10 +21,10 @@
         "level": 0,
         "modifier": {
           "type": "tconstruct:single",
-          "modifier": "dreamtinker:wrath"
+          "modifier": "dreamtinker:torrent"
         }
       },
-      "translation_key": "modifier.dreamtinker.torrent.requirements"
+      "translation_key": "modifier.dreamtinker.wrath.requirements"
     }
   ],
   "priority": 1000
