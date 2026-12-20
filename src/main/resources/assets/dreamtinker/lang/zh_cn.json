@@ -487,7 +487,7 @@
   "modifier.dreamtinker.sunless.salvage": "不落日拒绝消散",
   "modifier.dreamtinker.death_shredder": "死亡绞肉",
   "modifier.dreamtinker.death_shredder.flavor": "滋-滋-",
-  "modifier.dreamtinker.death_shredder.description": "当有燃料或能量且于正确的模式下， 且副手为空时主手右键交互会对面前的生物造成多次伤害； 受温度限制",
+  "modifier.dreamtinker.death_shredder.description": "选择与燃料或能量匹配的动力模式，主手持锯、副手留空，按住右键可连续攻击前方生物,过热时自动停机。",
   "modifier.dreamtinker.tooltip.death_shredder": "链锯模式: ",
   "modifier.dreamtinker.mod.death_shredder_0": "燃料动力",
   "modifier.dreamtinker.mod.death_shredder_1": "电动力",

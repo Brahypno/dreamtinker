@@ -39,6 +39,9 @@ public class DreamtinkerConfig {
             builder.comment(
                            "Unit of Energy used per attack in Electric Mode, Need 10x value to consider Energy is enough to start And 0.5x value to cooldown the saw")
                    .defineInRange("ChainSawEnergyCost", 50, 0, 1000);
+    public static final ForgeConfigSpec.IntValue ChainSawDamageIntervalTicks =
+            builder.comment("Ticks between Death Shredder attack rounds in all modes. 10 gives two rounds per second at 20 TPS. 1 restores the original rate.")
+                   .defineInRange("ChainSawDamageIntervalTicks", 10, 1, 200);
 
     public static final ForgeConfigSpec.IntValue SilenceGloveMaxRings =
             builder.comment("Default number of ring slots given by silence glove. Need curios").defineInRange("SilenceGloveMaxRings", 6, 0, 1000);

@@ -67,6 +67,7 @@ import java.util.Comparator;
 import java.util.List;
 
 import static org.brahypno.dreamtinker.config.DreamtinkerCachedConfig.ChainSawEnergyCost;
+import static org.brahypno.dreamtinker.config.DreamtinkerCachedConfig.ChainSawDamageIntervalTicks;
 import static slimeknights.tconstruct.library.tools.capability.fluid.ToolTankHelper.TANK_HELPER;
 
 public class DeathShredder extends Modifier implements MeleeDamageModifierHook, MeleeHitModifierHook, MonsterMeleeHitModifierHook, InventoryTickModifierHook, UsingToolModifierHook, GeneralInteractionModifierHook, TooltipModifierHook, KeybindInteractModifierHook {
@@ -82,6 +83,7 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
 
     private static final ResourceLocation TAG_MOD = Dreamtinker.getLocation("working_mode");
     private static final String LAST_CUT_EFFECT = Dreamtinker.getLocation("chainsaw_cut_effect").toString();
+    private static final String LAST_ATTACK = Dreamtinker.getLocation("chainsaw_last_attack").toString();
     private final ResourceLocation TAG_FUEL_DURATION = Dreamtinker.getLocation("fuel_duration");
     private final ResourceLocation TAG_FUEL_RATE = Dreamtinker.getLocation("fuel_rate");
     private final ResourceLocation TAG_FUEL_TEMPERATURE = Dreamtinker.getLocation("fuel_temperature");
@@ -299,12 +301,17 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
             return;
         }
 
+        // Share the interval across restarts, mode changes and saw swaps by the same user.
+        long now = level.getGameTime();
+        var userData = entity.getPersistentData();
+        long elapsed = now - userData.getLong(LAST_ATTACK);
+        boolean ready = !userData.contains(LAST_ATTACK) || elapsed < 0 || elapsed >= ChainSawDamageIntervalTicks.get();
         AttributeInstance reach = entity.getAttribute(ForgeMod.ENTITY_REACH.get());
         double range = null != reach ? reach.getValue() : 2.5D;
         Vec3 srcVec = entity.getEyePosition();
         Vec3 movement = entity.getLookAngle().scale(range);
         Vec3 destVec = srcVec.add(movement);
-        List<LivingEntity> targets = level.getEntitiesOfClass(
+        List<LivingEntity> targets = ready ? level.getEntitiesOfClass(
                 LivingEntity.class, entity.getBoundingBox().expandTowards(movement).inflate(1.0D),
                 victim -> {
                     if (victim == entity || !victim.isAlive())
@@ -312,7 +319,7 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
                     AABB collisionBB = victim.getBoundingBox().inflate(0.5D);
                     return collisionBB.contains(srcVec) || collisionBB.clip(srcVec, destVec).isPresent();
                 }
-        );
+        ) : List.of();
         int available = Math.max(1, targets.size()); // Retain the existing idle/warm-up running cost.
         if (usesElectricity && cost > 0)
             available = Math.min(available, energy / cost);
@@ -338,18 +345,18 @@ public class DeathShredder extends Modifier implements MeleeDamageModifierHook, 
 
         int usedUnits = 1;
         int hits = 0;
-        long now = level.getGameTime();
-        var userData = entity.getPersistentData();
         long sinceContact = now - userData.getLong(LAST_CUT_EFFECT);
         boolean showContacts = sinceContact >= 4 || sinceContact < 0;
         List<S2CEntityLink.Endpoint> contacts = showContacts ? new ArrayList<>() : List.of();
-        if (rotation >= MAX_FORCE_FUEL / 2 && heat <= 0.9F * maxHeat){
+        if (!targets.isEmpty() && rotation >= MAX_FORCE_FUEL / 2 && heat <= 0.9F * maxHeat){
             targets.sort(Comparator.comparingDouble(entity::distanceToSqr));
             for (LivingEntity victim : targets) {
                 if (hits >= available || tool.isBroken())
                     break;
                 if (!victim.isAlive())
                     continue;
+                if (hits == 0)
+                    userData.putLong(LAST_ATTACK, now);
                 usedUnits = Math.max(1, ++hits);
                 float health = victim.getHealth();
                 float absorption = victim.getAbsorptionAmount();

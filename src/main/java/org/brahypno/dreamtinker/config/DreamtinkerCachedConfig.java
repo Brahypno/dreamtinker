@@ -54,6 +54,7 @@ public class DreamtinkerCachedConfig {
     public static final ConfigLazy<Double> AbsorptionDefenseRate = lazDoubleInSpec(DreamtinkerConfig.AbsorptionDefenseRate);
     public static final ConfigLazy<Double> rainbowHoneyRate = lazDoubleInSpec(DreamtinkerConfig.rainbowHoneyRate);
     public static final ConfigLazy<Integer> ChainSawEnergyCost = lazIntInSpec(DreamtinkerConfig.ChainSawEnergyCost);
+    public static final ConfigLazy<Integer> ChainSawDamageIntervalTicks = lazIntInSpec(DreamtinkerConfig.ChainSawDamageIntervalTicks);
     public static final ConfigLazy<Boolean> RedShadeEnable = lazBoolInSpec(DreamtinkerConfig.RedShadeEnable);
     public static final ConfigLazy<Double> ArtsRegenBonus = lazDoubleInSpec(DreamtinkerConfig.ArtsRegenBonus);
     public static final ConfigLazy<Double> ArtsMaxManaBonus = lazDoubleInSpec(DreamtinkerConfig.ArtsMaxManaBonus);
