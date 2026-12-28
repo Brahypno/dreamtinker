@@ -2,10 +2,21 @@
   "tool": "dreamtinker:mashou",
   "text": [
     {
-      "text": "横槊赋诗，固一世之雄也。\n一款长距离低速横扫重武器，如果不在骑乘或力量状态下使用，会受到虚弱效果\n"
+      "text": "横槊赋诗，固一世之雄也。",
+      "linebreak": true
     },
     {
-      "text": "具有一定强度的抢夺效果。\n", "paragraph": true
+      "text": "长柄重武器，横扫缓慢，附带抢夺。",
+      "linebreak": true
+    },
+    {
+      "text": "满足持握条件可免受虚弱。",
+      "underlined": true,
+      "tooltip": [
+        "主手持槊，副手留空。",
+        "还需高速骑行、拥有力量或迅捷，",
+        "或带有「上如同下」词条。"
+      ]
     }
   ],
   "properties": [

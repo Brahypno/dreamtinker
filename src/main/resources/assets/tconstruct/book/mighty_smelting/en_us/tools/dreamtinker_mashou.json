@@ -2,10 +2,21 @@
   "tool": "dreamtinker:mashou",
   "text": [
     {
-      "text": "Composing poetry while wielding a spear—truly a hero of his time!\nA special heave spear that slow and sweep.\n Need to ride something and moving or with strength/speed effect otherwise apply weakness to self\n"
+      "text": "A poet's spear, a hero's weapon.",
+      "linebreak": true
     },
     {
-      "text": "Good at looting。\n", "paragraph": true
+      "text": "Slow, long sweeps with Looting.",
+      "linebreak": true
+    },
+    {
+      "text": "Avoiding Weakness",
+      "underlined": true,
+      "tooltip": [
+        "Hold the spear with your off hand empty.",
+        "Ride at speed, gain Strength or Speed,",
+        "or equip As Above, So Below."
+      ]
     }
   ],
   "properties": [

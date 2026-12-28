@@ -1651,7 +1651,7 @@
   "item.dreamtinker.narcissus_wing.description": "If all that is must one day wither, why is my yearning as clear as ever?\"\n This dream only meaning for you, before story ends\nRight Interaction of Narcissus wing could launch memory projectile; Expanded is effective for this tool",
   "tooltip.narcissus_wing.desc1": "hero: ",
   "item.dreamtinker.silence_glove": "Silence Glove",
-  "item.dreamtinker.silence_glove.description": "A special tool with 5 slots that can hold Tinkers' Construct tools.\nWhen its slots are not empty, using this tool instead uses a random tool from those slots.\nFound rarely in Ancient City or Trail Ruins loot chests.\nWhen Curios is installed, it can be equipped in the Hands slot, increases ring slot count based on attack damage, and still triggers its effects",
+  "item.dreamtinker.silence_glove.description": "A special tool with 5 slots that can hold Tinkers' Construct tools.\nWhen its slots are not empty, using this tool instead uses a random tool from those slots.\nFound rarely in Ancient City or Trail Ruins loot chests.\nWhen Curios is installed, it can be equipped in the Hands slot, increases ring slot count based on attack damage, and still triggers its modifiers",
   "item.dreamtinker.chain_saw_blade": "Chainsaw Blade",
   "item.dreamtinker.chain_saw_blade.description": "Show your loyalty!\nMust be filled with fuel or charged with energy to use",
   "item.dreamtinker.per_aspera_scriptum": "Per Aspera Scriptum",

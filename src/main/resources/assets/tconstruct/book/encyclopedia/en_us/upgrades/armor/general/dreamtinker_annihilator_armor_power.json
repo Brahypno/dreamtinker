@@ -2,7 +2,35 @@
   "modifier_id": "dreamtinker:annihilator_armor_power",
   "text": [
     {
-      "text": "Each piece grants +3 armor, +1 armor toughness, and +100% knockback resistance. Helmet: Grants the shared stat bonuses only. Chestplate: At half health or lower, triggers an Annihilation Supernova and grants 3 seconds of invulnerability. Leggings: Critical hits have a 25% chance to deal armor-bypassing area damage equal to half the current weapon damage. Boots: Protect against Weakness and Slowness."
+      "text": "Each piece boosts defense.",
+      "linebreak": true,
+      "underlined": true,
+      "tooltip": [
+        "+3 armor, +1 armor toughness and",
+        "+100% knockback resistance.",
+        "The helmet grants only these bonuses."
+      ]
+    },
+    {
+      "text": "Chestplate unleashes a supernova.",
+      "linebreak": true,
+      "underlined": true,
+      "tooltip": [
+        "At half health or less, trigger an Annihilation",
+        "Supernova and gain 3 seconds of invulnerability."
+      ]
+    },
+    {
+      "text": "Leggings grant area damage on crits.",
+      "linebreak": true,
+      "underlined": true,
+      "tooltip": [
+        "Critical hits have a 25% chance to deal half",
+        "your weapon damage in an area, ignoring armor."
+      ]
+    },
+    {
+      "text": "Boots block Weakness and Slowness."
     }
   ],
   "more_text_space": true,

@@ -1,13 +1,35 @@
 {
   "tool": "dreamtinker:chain_saw_blade",
   "text": [
-  { "text": "Show your loyalty!\n Main hand right Interaction with offhand empty Could deal Continuous damage to enemies; Have three modes and use Tool Interaction Key to change Mode\n" },
-  { "text": "Fuel Mode: Decrease target armor\nElectric Mode: quicker start\nMix Mode: make target slow", "paragraph": true }
+    {
+      "text": "Show your loyalty!",
+      "linebreak": true
+    },
+    {
+      "text": "Hold right-click to saw.",
+      "linebreak": true,
+      "underlined": true,
+      "tooltip": [
+        "Hold the saw in your main hand.",
+        "Keep your off hand empty and watch the heat."
+      ]
+    },
+    {
+      "text": "Switch modes with Tool Interaction.",
+      "underlined": true,
+      "tooltip": [
+        "Fuel weakens the target's armor.",
+        "Electric starts faster.",
+        "Hybrid slows the target."
+      ]
+    }
   ],
   "properties": [
-    "170% Attack Multiplier",
-    "0.4 Attack Speed 0.4 Attacking Speed Multiplier",
-    "40% Mining Multiplier 115% Durability Multiplier",
+    "+1 Attack Damage",
+    "170% Damage",
+    "0.4 Attack Speed",
+    "40% Mining Speed",
+    "115% Durability",
     "Strips wood"
   ]
 }

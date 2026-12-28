@@ -1,10 +1,40 @@
 {
   "tool": "dreamtinker:silence_glove",
   "text": [
-    { "text": "A special tool that have 5 inventory slots that is capable for tinkers` construct tool." },
-    { "text": "When the inventory is not empty, left operation and right use item operation with this tool would be transformed with random one of the inventory tool. And they would be full charge by default.", "paragraph": false },
-    { "text": "Found in loot chest of ancient city or trail ruins rare.\nWhen curio loaded, it can equip on hands slot and increase ring size based on tool melee damage and still trigger effects.", "paragraph": false },
-    { "text": "Cooldown based on tool attack speed", "paragraph": false }
+    { "text": "Found in ancient cities and trail ruins.", "linebreak": true },
+    {
+      "text": "Holds five Tinkers' tools.",
+      "linebreak": true,
+      "underlined": true,
+      "tooltip": [
+        "Hold the glove or wear it with an empty main hand.",
+        "Left- or right-click to use a random stored tool",
+        "at full charge. Glove attack speed sets the cooldown."
+      ]
+    },
+    {
+      "text": "Wear in Curios to gain ring slots.",
+      "linebreak": true,
+      "underlined": true,
+      "tooltip": [
+        "Equip the glove in a Hands slot. Higher attack",
+        "damage grants more ring slots. A broken glove",
+        "loses its extra slots and armor effects."
+      ]
+    },
+    {
+      "text": "Its armor modifiers still work.",
+      "underlined": true,
+      "tooltip": [
+        "The glove can block or reduce damage and retaliate.",
+        "It shares your armor's protection cap.",
+        "Dealing damage can also trigger armor effects.",
+        "Modifiers that trigger once across your gear",
+        "include the glove's levels in their total.",
+        "Your weapon gains no attack modifiers from the glove.",
+        "Stored tools grant none of these effects."
+      ]
+    }
   ],
   "properties": [
       "1.2 Attack Speed",

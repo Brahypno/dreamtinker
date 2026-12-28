@@ -1652,7 +1652,7 @@
   "item.dreamtinker.narcissus_wing.description": "若是说万象终有枯竭之日，我的思念又为何澄浄如初？。\n工具随进度完成而变得越来越强。右键交互释放记忆弹;左键具有不同模式；延展在这件工具上特别有效。",
   "tooltip.narcissus_wing.desc1": "主角： ",
   "item.dreamtinker.silence_glove": "静默手套",
-  "item.dreamtinker.silence_glove.description": "一个具有五个工具槽位的特别工具。\n槽位非空时，使用该工具会改为使用槽位中的随机工具。\n可发现于远古城市的战利品箱子或古迹废墟。\n当加载curios模组时，可装备于手饰槽位，并基于攻击力提高戒指槽位数量，仍能触发效果",
+  "item.dreamtinker.silence_glove.description": "一个具有五个工具槽位的特别工具。\n槽位非空时，使用该工具会改为使用槽位中的随机工具。\n可发现于远古城市的战利品箱子或古迹废墟。\n当加载curios模组时，可装备于手饰槽位，并基于攻击力提高戒指槽位数量，仍能触发强化词条",
   "item.dreamtinker.chain_saw_blade": "链锯刃",
   "item.dreamtinker.chain_saw_blade.description": "展示忠诚\n需要加入燃料或充电以使用",
   "item.dreamtinker.per_aspera_scriptum": "历艰成书",

@@ -2,15 +2,29 @@
   "modifier_id": "dreamtinker:curse_fire",
   "text": [
     {
-      "text": "When on Attacked, apply Cursed fire and curse effect to target; Apply one of Edict effect to self. Edict effect is a series of Mob effect, do controversial would gain negative/positive effects."
+      "text": "Melee hits curse the target.",
+      "linebreak": true
     },
     {
-      "text": "Cursed fire would deal arcane damage to target per second. The source would be the last attacker and the damage would equal to the attacker`s attack damage.",
-      "paragraph": true
+      "text": "Cursed Fire burns every second.",
+      "linebreak": true,
+      "underlined": true,
+      "tooltip": [
+        "Each tick deals arcane damage equal to the",
+        "last attacker's attack damage and counts",
+        "as damage from that attacker."
+      ]
     },
     {
-      "text": "Cursed would forbid entity being healed. ",
-      "paragraph": true
+      "text": "Curse prevents healing.",
+      "linebreak": true
+    },
+    {
+      "text": "You also receive an Edict.",
+      "underlined": true,
+      "tooltip": [
+        "Breaking it grants both buffs and penalties."
+      ]
     }
   ],
   "more_text_space": true,

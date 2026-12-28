@@ -38,6 +38,7 @@ import org.brahypno.dreamtinker.common.DreamtinkerAttributes;
 import org.brahypno.dreamtinker.common.DreamtinkerCommon;
 import org.brahypno.dreamtinker.common.DreamtinkerEffects;
 import org.brahypno.dreamtinker.common.DreamtinkerSounds;
+import org.brahypno.dreamtinker.common.capabilities.compat.curio.SilenceGloveCurioEvents;
 import org.brahypno.dreamtinker.common.capabilities.compat.curio.addSilenceGloveCurio;
 import org.brahypno.dreamtinker.common.capabilities.compat.enigmatic_legacy.addUnholyWater;
 import org.brahypno.dreamtinker.common.capabilities.compat.malum.addConcentratedGluttonyBottle;
@@ -128,6 +129,7 @@ public class Dreamtinker {
             IEventBus forgeEventBus = MinecraftForge.EVENT_BUS;
             if (ModList.get().isLoaded("curios") && !configCompactDisabled("curios")){
                 forgeEventBus.addGenericListener(ItemStack.class, addSilenceGloveCurio::attachCaps);
+                SilenceGloveCurioEvents.register(forgeEventBus);
             }
             if (ModList.get().isLoaded("enigmaticlegacy") && !configCompactDisabled("enigmaticlegacy")){
                 forgeEventBus.addGenericListener(ItemStack.class, addUnholyWater::attachCaps);
