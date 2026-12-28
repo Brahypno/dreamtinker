@@ -311,8 +311,8 @@ public class DreamtinkerMaterialRecipeProvider implements IMaterialRecipeHelper,
         materialRecipe(wrapped, DreamtinkerMaterialIds.MonsterSkin, ItemNameIngredient.from(new ResourceLocation(BIC, "monster_skin")), 1, 1,
                        materials_folder + "monster_skin");
         // direct fluid mapping so monster skin can be poured in a basin, required for the slime suit body
-        MaterialFluidRecipeBuilder.material(DreamtinkerMaterialIds.MonsterSkin)
-                                  .setFluid(DreamtinkerFluids.molten_dark_metal.ingredient(FluidValues.INGOT))
+        MaterialFluidRecipeBuilder.material(DreamtinkerMaterialIds.half_rotten_homunculus)
+                                  .setFluid(DreamtinkerFluids.half_festering_blood.ingredient(FluidValues.INGOT))
                                   .setTemperature(900)
                                   .save(wrapped, this.location(slimeskinFolder + "casting/monsterskin"));
         materialComposite(wrapped, MaterialIds.leather, DreamtinkerMaterialIds.MonsterSkin, DreamtinkerFluids.molten_dark_metal, FluidValues.INGOT,

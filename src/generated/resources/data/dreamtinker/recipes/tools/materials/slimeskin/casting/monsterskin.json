@@ -26,8 +26,8 @@
   ],
   "fluid": {
     "amount": 90,
-    "tag": "dreamtinker:molten_dark_metal"
+    "tag": "dreamtinker:half_festering_blood"
   },
-  "output": "dreamtinker:bic_monster_skin",
+  "output": "dreamtinker:half_rotten_homunculus",
   "temperature": 900
 }
